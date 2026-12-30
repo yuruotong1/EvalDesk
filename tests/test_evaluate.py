@@ -1,0 +1,105 @@
+from pathlib import Path
+import unittest,sys,time,tempfile,json
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import core,assessment as ev,model_runner as ai
+
+class Agents(unittest.TestCase):
+    def test_cli_round_trip(self):
+        import threading
+        with tempfile.TemporaryDirectory() as d:
+            cli=Path(d)/'demo'
+            cli.write_text("""#!/usr/bin/python3
+import sys,json,pathlib
+args=sys.argv[1:]
+body=sys.stdin.read()
+if '-o' in args:
+    pathlib.Path(args[args.index('-o')+1]).write_text(body)
+else:
+    assert '--strict-mcp-config' in args and '-p' in args
+    assert '--tools' in args or '--disallowedTools' in args
+    print(json.dumps(dict(result=body)))
+""")
+            cli.chmod(0o700)
+            with patch.object(ai,'executable',return_value=str(cli)):
+                for k in ai.AGENTS:
+                    self.assertEqual(ai.ask('测试 $USER',threading.Event(),k),'测试 $USER')
+
+class Evaluate(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
+        core.HOME=Path(t.name);core.DB=core.HOME/'trial.sqlite';core.init();ev.install()
+        s=dict(id='s',name='test',skill='test',settings=dict(core.get('generate')['data']['settings'],rounds=1,minimum=70,threshold=75),
+           groups=[dict(id='top',name='一级',priority='high',items=[dict(id='sub',name='二级',items=[
+           dict(id='x',name='末级',description='',weight=100)])])],
+           questions=[dict(id='internal',label='hidden answer',rubric='hidden rubric',topic='topic',segment='Core',
+               prompt='sample task',criteria=['x'],extra={})],runs=[])
+        with core.connect(True) as db:core.save(db,s,'testing','testing')
+        self.ind='clear'
+        self.score=85
+        self.agent='codex'
+        self.prompts=[]
+        def answer(prompt,stop,agent):
+            self.assertEqual(agent,self.agent)
+            self.prompts.append(prompt)
+            if 'Independently check the skill' in prompt:return json.dumps(dict(status=self.ind,reason='fixture'))
+            if 'independent evaluator' in prompt:return json.dumps(dict(scores={'x':self.score},reason='fixture',ok=True))
+            return 'sample response'
+        for m in [patch.object(ai,'executable',return_value='/test/cli'),patch.object(ai,'skill',return_value=('test rules','abc')),patch.object(ai,'ask',side_effect=answer)]:
+            m.start();self.addCleanup(m.stop)
+    def start(self):
+        ev.action(dict(sid='s',cmd='start',agent=self.agent,digest='abc',consent=True,revision=core.get('s')['revision']))
+        for _ in range(200):
+            with ev.lock:
+                if not ev.events:break
+            time.sleep(.01)
+        self.assertFalse(ev.events)
+        with core.connect() as db:job=db.execute('SELECT id FROM sessions ORDER BY rowid DESC LIMIT 1').fetchone()[0]
+        return ev.status('s',job,True)['job']
+    def decide(self,j,choice):
+        return ev.action(dict(cmd='decide',key='x',sid='s',job=j['id'],cycle=1,pos=0,choice=choice,seq=j['seq']))['job']
+    def test_high(self):
+        j=self.start()
+        self.assertEqual(j['state'],'review')
+        self.assertEqual(core.get('s')['data']['runs'],[])
+        self.assertNotIn('hidden',self.prompts[1])
+        self.assertIn('hidden rubric',self.prompts[2])
+        grade=self.decide(j,'confirm')
+        self.assertEqual((grade['score'],grade['verdict']),(85,'Failed'))
+        with self.assertRaises(ValueError):self.decide(j,'dismiss')
+    def test_dismiss(self):
+        j=self.start()
+        result=self.decide(j,'dismiss')
+        self.assertEqual(result['score'],100)
+        self.assertEqual(result['verdict'],'Passed')
+        self.assertEqual(ev.status('s',j['id'],True)['job']['items'][0]['rating']['scores']['x'],85)
+    def test_low(self):
+        core.change(dict(kind='group',action='edit',id='top',sid='s',value={'priority':'low'},revision=core.get('s')['revision']))
+        j=self.start()
+        self.assertEqual((j['state'],j['score'],j['verdict']),('done',85,'Passed'))
+    def test_no_issue(self):
+        self.score=100
+        self.assertEqual(self.start()['state'],'done')
+    def test_independent(self):
+        self.score=100;self.ind='violation'
+        self.assertEqual(self.start()['score'],59)
+    def test_incomplete(self):
+        self.score=None
+        j=self.start()
+        self.assertEqual(j['state'],'paused')
+        self.assertEqual(core.get('s')['data']['runs'],[])
+    def test_agent_attribution(self):
+        for agent in ('workbuddy','claude'):
+            self.agent=agent;self.score=100
+            j=self.start()
+            self.assertEqual((j['agent'],j['state']),(agent,'done'))
+            self.assertEqual(core.get('s')['data']['runs'][-1]['detail']['Agent'],ai.AGENTS[agent][0])
+    def test_unavailable(self):
+        with patch.object(ai,'executable',return_value=None):
+            with self.assertRaises(ValueError):self.start()
+        self.assertFalse(self.prompts)
+    def test_no_consent(self):
+        with self.assertRaises(ValueError):
+            ev.action(dict(sid='s',cmd='start',agent=self.agent,digest='abc',consent=False,revision=core.get('s')['revision']))
+        self.assertFalse(self.prompts)
+if __name__=='__main__':unittest.main()

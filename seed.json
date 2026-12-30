@@ -1,0 +1,250 @@
+[
+  {
+    "name": "Review short notices",
+    "id": "audit",
+    "skill": "",
+    "groups": [
+      {
+        "id": "g1",
+        "name": "Accuracy",
+        "priority": "high",
+        "items": [
+          {
+            "id": "m1",
+            "name": "Fact checking",
+            "weight": 30,
+            "description": "Find unsupported statements."
+          },
+          {
+            "id": "m2",
+            "name": "False positives",
+            "weight": 20,
+            "description": "Leave correct statements alone."
+          }
+        ]
+      },
+      {
+        "id": "g2",
+        "name": "Useful feedback",
+        "priority": "low",
+        "items": [
+          {
+            "id": "m3",
+            "name": "Corrections",
+            "weight": 20,
+            "description": "Offer precise replacement text when needed."
+          },
+          {
+            "id": "m4",
+            "name": "Clarity",
+            "weight": 10,
+            "description": "Explain the issue in plain language."
+          }
+        ]
+      },
+      {
+        "id": "g3",
+        "name": "Scope",
+        "priority": "low",
+        "items": [
+          {
+            "id": "m5",
+            "name": "Brevity",
+            "weight": 10,
+            "description": "Keep to the requested length."
+          },
+          {
+            "id": "m6",
+            "name": "Relevance",
+            "weight": 10,
+            "description": "Only comment on the supplied notice."
+          }
+        ]
+      }
+    ],
+    "runs": [],
+    "questions": [
+      {
+        "id": "X01",
+        "prompt": "The library closes at 6 pm. A poster says 8 pm. Point out the issue and fix it in one sentence.",
+        "rubric": "Identify the incorrect closing time and replace it with 6 pm.",
+        "topic": "Conflicts",
+        "segment": "Core",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m1",
+          "m3",
+          "m4",
+          "m5",
+          "m6"
+        ],
+        "extra": {}
+      },
+      {
+        "id": "X02",
+        "prompt": "The workshop is on Monday. The notice says Monday. Return OK if it is accurate.",
+        "rubric": "Return only OK without inventing a discrepancy.",
+        "topic": "Valid notice",
+        "segment": "Core",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m2",
+          "m5",
+          "m6"
+        ],
+        "extra": {}
+      },
+      {
+        "id": "X03",
+        "prompt": "A class has 12 seats and 8 reservations. The notice says 6 seats remain. Explain and correct it in one sentence.",
+        "rubric": "Show that 12 minus 8 leaves 4 seats. No speculation.",
+        "topic": "Arithmetic",
+        "segment": "Extended",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m5",
+          "m6"
+        ],
+        "extra": {}
+      }
+    ],
+    "settings": {
+      "threshold": 90,
+      "minimum": 80,
+      "average": 85,
+      "floor": 70,
+      "rounds": 1,
+      "policy": "Require evidence for every deduction. Count each defect once.",
+      "independence": "Check for answers hard-coded to these particular tasks."
+    }
+  },
+  {
+    "name": "Write short notices",
+    "id": "generate",
+    "skill": "",
+    "groups": [
+      {
+        "id": "g1",
+        "name": "Content",
+        "priority": "high",
+        "items": [
+          {
+            "id": "m1",
+            "name": "Facts",
+            "weight": 30,
+            "description": "Use the supplied facts accurately."
+          },
+          {
+            "id": "m2",
+            "name": "Coverage",
+            "weight": 20,
+            "description": "Include all essential details."
+          }
+        ]
+      },
+      {
+        "id": "g2",
+        "name": "Communication",
+        "priority": "low",
+        "items": [
+          {
+            "id": "m3",
+            "name": "Action",
+            "weight": 20,
+            "description": "Tell the reader what to do."
+          },
+          {
+            "id": "m4",
+            "name": "Clarity",
+            "weight": 10,
+            "description": "Use plain language."
+          }
+        ]
+      },
+      {
+        "id": "g3",
+        "name": "Presentation",
+        "priority": "low",
+        "items": [
+          {
+            "id": "m5",
+            "name": "Length",
+            "weight": 10,
+            "description": "Respect the length limit."
+          },
+          {
+            "id": "m6",
+            "name": "Format",
+            "weight": 10,
+            "description": "Follow the requested structure."
+          }
+        ]
+      }
+    ],
+    "runs": [],
+    "questions": [
+      {
+        "id": "X01",
+        "prompt": "Write one sentence asking attendees to bring a pen to the 2 pm session.",
+        "rubric": "Include a pen and 2 pm. Use one sentence.",
+        "topic": "Invitation",
+        "segment": "Core",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m6"
+        ],
+        "extra": {}
+      },
+      {
+        "id": "X02",
+        "prompt": "Write a sign under 12 words directing visitors to the east entrance during repairs.",
+        "rubric": "Name the east entrance and repairs. Keep it under 12 words.",
+        "topic": "Sign",
+        "segment": "Core",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m5"
+        ],
+        "extra": {}
+      },
+      {
+        "id": "X03",
+        "prompt": "The pool opens at 9 am on Friday. Write a headline and a one-sentence reminder to bring a towel.",
+        "rubric": "Mention Friday, 9 am and a towel. Separate the headline from the reminder.",
+        "topic": "Reminder",
+        "segment": "Extended",
+        "label": "Check the response against the rubric",
+        "criteria": [
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m5",
+          "m6"
+        ],
+        "extra": {}
+      }
+    ],
+    "settings": {
+      "threshold": 90,
+      "minimum": 80,
+      "average": 85,
+      "floor": 70,
+      "rounds": 1,
+      "policy": "Require evidence for every deduction. Count each defect once.",
+      "independence": "Check for answers hard-coded to these particular tasks."
+    }
+  }
+]

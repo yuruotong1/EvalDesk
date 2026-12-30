@@ -1,0 +1,30 @@
+.priority,.priority-edit{display:inline-block;width:auto;color:#65718a;border-color:#e4e8ef;background:#f7f8fc;padding:3px 5px;font-size:12px;margin-left:9px;vertical-align:1px;cursor:pointer}
+.priority.high,.red{color:#ac3230}
+.priority.high{background:#fff0ee;border-color:#f8d0cb}
+#rowEdit .priority-edit{max-width:145px}
+#evaluation{width:min(610px,95vw);padding:0}
+#evaluation[open]{display:flex;flex-direction:column;max-height:90dvh}
+.eval-head{border-bottom:1px solid var(--line);padding:14px 22px}
+.eval-head h2,.eval-lead{font-size:18px;font-weight:630}
+.eval-body{padding:18px 22px 22px;display:flex;flex-direction:column;gap:13px;overflow:auto;overflow-wrap:anywhere}
+.eval-body>*{flex-shrink:0}
+.eval-stats{display:flex;text-align:center;padding:12px;background:#f5f5fd;border-radius:12px;color:var(--muted);font-size:12px}
+.eval-stats div{flex:1}
+.eval-stats div+div{border-left:1px solid #e2e1f4}
+.eval-stats b{display:block;font-size:23px;color:var(--blue)}
+.eval-line{display:flex;justify-content:space-between;gap:12px;color:#57627a}
+.eval-line b{max-width:72%;color:#242f47;text-align:right}
+.eval-alert,#evalError:not(:empty){color:#91342d;background:#fff4ed;padding:10px 16px;border-radius:7px}
+#evaluation progress{width:100%;accent-color:var(--blue);height:12px}
+.eval-body .note{font-size:13px;line-height:1.7}
+.eval-points{font-size:25px;color:var(--blue)}
+.eval-round{border:1px solid var(--line);padding:12px 16px;border-radius:10px;line-height:2}
+.proof p{white-space:pre-wrap;max-height:240px;overflow:auto;background:#f6f7fb;padding:9px 12px;margin:4px 0 10px;border-radius:6px}
+#evaluation footer{flex-wrap:wrap}
+@media(max-width:660px){.priority{margin-left:3px;padding:2px;font-size:11px}.eval-body{padding:15px}#evaluation footer{padding:11px;gap:6px}.headerTools{width:100%;justify-content:flex-end}}
+.binding{color:#5146ba;background:#efeffb;padding:4px 8px;gap:5px;font-size:12px;white-space:normal;overflow-wrap:anywhere;border:0;vertical-align:middle}
+.binding.missing{background:#fff1df;color:#99530a}
+.binding svg{width:14px;height:14px}
+.lead>div:first-child{min-width:0;max-width:100%}
+
+#evalAgent{display:block;width:100%;margin:6px 0}#agentHint{display:block;margin-bottom:12px}#evaluation button:disabled{opacity:.5;cursor:not-allowed}

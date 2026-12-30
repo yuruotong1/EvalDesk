@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.env*
+.venv/
+*.db*
+*.sqlite*
+*.log
+*.zip
+local-data/
+library/
+chatgpt-snapshots/
