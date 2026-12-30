@@ -8,8 +8,10 @@ from core import BASE,DB,init,check,get,history,overview,change,js
 PORT=int(os.environ.get('EVALDESK_PORT',18767))
 ADDR=f'127.0.0.1:{PORT}'
 ORIGIN='http://'+ADDR
-def config(write):
-    return {'mcpServers':{'evaldesk':{'command':sys.executable,'args':['-B',str(BASE/'bridge.py')]+(['--write'] if write else [])}}}
+def config():
+    server=dict(command=sys.executable,args=['-B',str(BASE/'bridge.py'),'--full'],
+                env=dict(EVALDESK_HOME=str(DB.resolve().parent),EVALDESK_PORT=str(PORT)))
+    return {'mcpServers':{'evodesk':server}}
 static={'/catalog.js':('catalog.js','text/javascript'),'/catalog.css':('catalog.css','text/css'),'/evaluate.js':('evaluate.js','text/javascript'),'/evaluate.css':('evaluate.css','text/css'),'/structure.js':('structure.js','text/javascript'),'/structure.css':('structure.css','text/css'),'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/article':('article.html','text/html')}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -30,6 +32,10 @@ class Handler(BaseHTTPRequestHandler):
                 check(p in ('/api/change','/api/evaluation','/api/library','/api/skill-chat') and self.headers.get('Content-Type')=='application/json' and self.headers.get('X-EvalDesk')=='1' and self.headers.get('Origin')==ORIGIN,'Invalid request origin')
                 n=int(self.headers.get('Content-Length',0));check(0<n<=6000000,'Invalid request size')
                 data=json.loads(self.rfile.read(n))
+                if p=='/api/evaluation' and 'workspace' in data:
+                    check(data.pop('workspace')==str(DB.resolve()),'Different workspace. Copy the current MCP config.')
+                    if data['cmd']=='status':
+                        return self.reply(assessment.status(data['sid'],data.get('job','')))
                 if p=='/api/skill-chat':return self.reply(skill_chat.action(data))
                 if p=='/api/library':return self.reply(catalog.library(data))
                 return self.reply(assessment.action(data) if p=='/api/evaluation' else change(data))
@@ -45,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/library':return self.reply(catalog.library())
             if p=='/api/skills':return self.reply(assessment.ai.installed())
             if p=='/api/list':return self.reply(overview())
-            if p=='/api/config':return self.reply(dict(library={'mcpServers':{'evaldesk-library':{'command':sys.executable,'args':['-B',str(BASE/'bridge.py'),'--library']}}},read=config(False),write=config(True),db=str(DB)))
+            if p=='/api/config':return self.reply(dict(full=config(),db=str(DB)))
             if p in ('/api/suite','/api/history'):
                 sid=params['id'][0];target=int(params['rev'][0]) if params.get('rev') else None
                 return self.reply(get(sid,target) if p.endswith('suite') else history(sid))

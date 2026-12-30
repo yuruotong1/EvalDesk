@@ -36,15 +36,17 @@ The app can invoke Codex, Claude Code or CodeBuddy via a locally installed and a
 
 ## MCP
 
-Copy the configuration for a trusted local client from **MCP setup**. The client launches the bridge over stdio.
+Open **MCP setup** and copy the single **Full access** configuration into a trusted local stdio client. Reconnect and use `EvoDesk` followed by a space and a request in a connected chat. The name helps the agent select the tools. It does not connect a web chat to your computer by itself.
 
-| Command | Access |
-| --- | --- |
-| `python3 -B bridge.py --library` | Skill list, main instructions and file names |
-| `python3 -B bridge.py` | Plans, questions, scoring guides, results and history |
-| `python3 -B bridge.py --write` | Read access plus versioned edits, snapshots and restores |
+- `EvoDesk List my skills and identify any missing evaluation plans.`
+- `EvoDesk Draft five edge cases for the Review short notices plan. Show them before saving.`
+- `EvoDesk Add three distinct questions to Review short notices and link them to scoring criteria.`
+- `EvoDesk Evaluate Review short notices using Codex. Show me the scope first.`
+- `EvoDesk Show the current progress and explain any points lost in the last completed run.`
 
-Keep the evaluation bridge away from the agent answering the questions. Even read-only access includes the scoring guides.
+The chat agent drafts questions. The bridge reads skill definitions, manages plans, criteria, questions and runs, and supports snapshots, deletion and version recovery. Keep this connection away from the agent answering questions because it can read grading guides. Existing clients retain their previous scope until reconfigured.
+
+Keep the web service running for evaluation commands. Link a skill first, then use `evaluation_status` for readiness, revision, digest and agents. With permission to use the selected provider, `start_evaluation` starts the run. Use the returned job ID with `evaluation_status` or `control_evaluation` to check progress, pause, resume or cancel a paused run. Review critical findings personally in the app.
 
 ## Privacy and storage
 

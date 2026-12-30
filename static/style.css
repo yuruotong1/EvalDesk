@@ -2,3 +2,16 @@
 @media(max-width:1130px){:root{--aside:196px}.layout{grid-template-columns:minmax(0,1fr) 249px;gap:14px}.tree,.pad{padding-left:15px;padding-right:15px}.children{margin-left:22px}.node .name{font-size:14px}.cardhead{padding:13px 15px}.leaf{padding-left:20px}.leaf .muted{font-size:12px}}
 @media(max-width:960px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.mob{display:inline-flex}aside{display:none}aside.open{display:flex;z-index:8;width:230px;box-shadow:0 0 0 100vw #08163255}main{margin-left:0}.lead h1{font-size:22px}}
 @media(max-width:600px){header,#content{padding:14px}.crumb,.secondary{display:none}.tabs{gap:17px}.leaf .actions .icon,.node .actions .icon{width:25px}.leaf,.node{gap:3px}.children{margin-left:8px}.node .name{gap:4px}.cat{display:none}.weight{min-width:35px;font-size:12px}.leaf .link{font-size:11px;padding:4px}.tree{padding:2px 10px 12px}.leaf .muted{display:none}.tagline{display:none}#fields{padding:16px}.filters select{max-width:100%}.lead .row{gap:6px}.headerTools{gap:3px}.q,.entry{padding:12px}.tabs .tab{gap:4px}.nav{min-height:42px}.tab .counter{display:none}.cardhead{padding:12px}.node .weight{font-size:12px}.lead .muted{font-size:12px}.bar{margin:13px 0}.foot{padding-bottom:20px}#toast{max-width:90%;width:max-content}}
+
+.mcp-page{max-width:900px;margin:auto;grid-template-columns:minmax(0,1fr)}
+.mcp-page h1{font-size:24px}
+.mcp-page strong,.mcp-page summary,.mcp-example>svg{color:var(--blue)}
+.mcp-page summary{cursor:pointer;font-size:13px;font-weight:600;width:fit-content}
+.mcp-page section>p,.mcp-page details,.mcp-select{margin-top:12px}
+.mcp-select select{width:auto;max-width:100%;min-width:0;font-size:13px}
+.mcp-example{display:grid;grid-template-columns:20px minmax(0,1fr) 32px;align-items:start;gap:12px;border-block:1px solid var(--line);padding:14px 20px}
+.mcp-example+.mcp-example{border-top:0}
+.mcp-example>svg{margin-top:3px}
+.mcp-example p{color:#535e76;overflow-wrap:anywhere;margin-top:3px;font-size:13px}
+.mcp-example button{align-self:center}
+@media(max-width:520px){.mcp-example{padding:12px;gap:8px}.mcp-page h1{font-size:21px}}

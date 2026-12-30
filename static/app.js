@@ -26,7 +26,7 @@ const branches=()=>walk(S.groups).filter(n=>n.items)
 function groupOptions(arr,prefix=''){
  return arr.filter(n=>n.items).flatMap(n=>[[n.id,prefix+n.name],...groupOptions(n.items,prefix+n.name+' / ')])
 }
-let skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page='tree',logs=[],cfg,formFn,stale=false
+let skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page=new URLSearchParams(location.search).get('view')==='mcp'?'mcp':'tree',logs=[],cfg,formFn,stale=false
 let query={},closed=new Set(),qpage=0,openQ=false,gen=0,toastTimer
 const modal=$('#modal')
 async function api(path,obj){
@@ -61,7 +61,7 @@ function render(){
  <a class="nav" href="/article" target="_blank" rel="noopener">${ic('book')}Workflow guide<span class="fill"></span>${ic('arrow')}</a>
  <div class="foot"><span class="dot"></span>Local workspace<div class="sm">EvalDesk &nbsp; 1.7</div></div>`
  const project=S&&!['mcp','bin','catalog'].includes(page)
- $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):btn('add-suite','New plan','plus','primary')}</div>`
+ $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):page==='mcp'?'':btn('add-suite','New plan','plus','primary')}</div>`
  let main=''
  if(project){
   const tabs=[['tree','Rubric','tree'],['question','Questions','book',S.questions.length],['run','Runs','run',S.runs.length],['log','History','time']]
@@ -105,12 +105,41 @@ function logPage(){
 function trashPage(){
  return '<div class="stack"><h1>Trash</h1><p class="muted">Restore deleted plans here. Recover individual questions and scores from plan history.</p><div class="card">'+(list.filter(s=>s.removed).map(s=>`<div class="entry row"><b class="fill wrap">${esc(s.name)}</b><small>${s.questions} questions</small>${btn('undelete','Restore plan','back','',s.id)}</div>`).join('')||empty('Trash is empty'))+'</div></div>'
 }
+let examplePlan='',examplesZh=false
 function connectPage(){
- return `<div class="stack"><h1>MCP setup</h1><p class="muted">Add a configuration below to your local AI client. The client starts the server independently of the web app.</p><div class="note warn">Read and edit modes expose questions and answers. Only trusted AI clients should manage the evaluation. Give the evaluated AI only the copied prompt in an isolated session.</div>
- <section class="card pad"><div class="row spread"><h2>Skills ${pill('Skills only','green')}</h2>${btn('copy','Copy config','copy','','library')}</div><p class="muted">For clients supporting local stdio. Provides list_skills and get_skill. Exposes skill instructions and file names without evaluation questions or rubrics. Use only with trusted clients.</p><pre class="config">${esc(JSON.stringify(cfg.library,null,2))}</pre></section>
- ${['read','write'].map((k,i)=>`<section class="card pad"><div class="row spread"><h2>${i?'Edit access':'Read only'} ${pill(i?'Can edit':'Recommended','green')}</h2>${btn('copy','Copy config','copy','',k)}</div><p class="muted">${i?'Create plans, edit records, save snapshots and restore versions. All changes are recorded.':'Read plans, rubrics, questions, results and revision history.'}</p><pre class="config">${esc(JSON.stringify(cfg[k],null,2))}</pre></section>`).join('')}
- <div class="card pad"><h2>Local database</h2><pre>${esc(cfg.db)}</pre><p class="muted">Check how your client handles data before connecting. The server offers no publishing, script execution or arbitrary file access.</p></div></div>`
+ const plans=list.filter(p=>!p.removed), plan=plans.find(p=>p.id===examplePlan)||plans.find(p=>p.id===sid&&p.skill)||plans.find(p=>p.skill)||plans[0]
+ const target=plan?('“'+plan.name+'”'+(plan.skill?' ('+plan.skill+')':'')):'[plan name]'
+ const prompts=[
+  ['layers','Explore skills','List my skills and show which ones have no evaluation plan.','列出我的技能，找出还没有评估方案的技能。'],
+  ['tree','Create a plan','Create a 100-point evaluation plan for [skill] with 5 starter questions.','为 [技能名] 创建一套百分制评估方案，生成 5 道初始题。'],
+  ['doc','Draft test cases','Draft 5 evaluation questions for '+target+'. Show me the drafts before saving.','为'+target+'生成 5 道评估用例，先给我看草稿，不写入题库。'],
+  ['plus','Add test cases','Add 3 new edge cases to '+target+'. Check for duplicates and link each case to a scoring criterion.','给'+target+'补充 3 道边界用例，先查重，再写入题库并关联评分项。'],
+  ['play','Run an evaluation','Evaluate '+target+' with Codex. Show me the scope before starting.','用 Codex 评估'+target+'，启动前告诉我题量、轮次和发送范围。'],
+  ['run','Check results','Check progress for '+target+'. If finished, summarize scores and where points were lost.','查看'+target+'的评估进度，完成后汇总各项得分及扣分原因。'],
+  ['time','Save a snapshot','Save a snapshot of '+target+' named “Before revisions”.','给'+target+'保存一个名为“修改前”的快照。']
+ ]
+ return `<div class="stack mcp-page">
+ <section class="card pad">
+ <div class="row spread"><div class="row"><h1>EvoDesk</h1>${pill('Full access','green')}</div>${btn('copy','Copy config','copy','primary','full')}</div>
+ <p>Connect a trusted local MCP client to read skills, edit plans and questions, run evaluations and restore versions.</p>
+ <details><summary>Connection details</summary>
+ <p class="muted">Merge this entry into your client’s stdio MCP settings, then reconnect. The client can read answer keys and delete records. Keep it separate from the agent answering questions.</p>
+ <pre class="config">${esc(JSON.stringify(cfg.full,null,2))}</pre></details></section>
+ <section class="card"><div class="pad"><h2>Try it in chat</h2>
+ <p class="muted">In a connected ChatGPT / Codex session, type <strong>EvoDesk</strong>, a space and your request. Copy an example or use your own words.</p>
+ <div class="row mcp-select">${plans.length?`<select id="example-plan" aria-label="Example plan">${plans.map(p=>`<option value="${esc(p.id)}" ${p===plan?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}
+ <select id="example-lang" aria-label="Example language"><option value="en">English</option><option value="zh" ${examplesZh?'selected':''}>中文</option></select></div>
+ ${plan&&!plan.skill?'<p class="muted">Link a skill to this plan before starting an evaluation.</p>':''}</div>
+ ${prompts.map(([icon,title,en,zh],i)=>`<div class="mcp-example">${ic(icon)}<div><b>${title}</b><p id="prompt-${i}"><strong>EvoDesk</strong> ${esc(examplesZh?zh:en)}</p></div>${btn('example','Copy prompt · '+title,'copy','icon',i)}</div>`).join('')}
+ <div class="pad muted">Keep EvalDesk running to start, pause or resume evaluations. The selected agent may send evaluation data to its provider and use paid quota. Review critical findings in EvalDesk.</div>
+ </section></div>`
 }
+document.addEventListener('change',e=>{
+ if(e.target.id==='example-plan')examplePlan=e.target.value
+ else if(e.target.id==='example-lang')examplesZh=e.target.value==='zh'
+ else return
+ render()
+})
 function dialog(title,body,fn,action='Save',danger=false){
  $('#fields').innerHTML='<div class="row spread"><h2>'+esc(title)+'</h2>'+btn('cancel','Close','close','icon')+'</div>'+body
  $('#error').textContent='';$('#save').textContent=action;$('#save').className=danger?'danger':'primary';$('#save').hidden=!fn;formFn=fn
@@ -182,6 +211,7 @@ async function act(a,id,p){
   return confirmChange('Delete '+names[kind]+'?','Delete “'+(obj.name||obj.id)+'”. '+(kind==='suite'?'You can restore it from Trash.':'Restore the previous plan from History to undo this deletion.'),{kind,action:'delete',id,parent:p})
  }
  if(a==='export')return download(S,S.name+'-Draft-'+rev)
+ if(a==='example')return copy($('#prompt-'+id).textContent)
  if(a==='copy')return copy(JSON.stringify(cfg[id],null,2))
  if(a==='blind')return copy(S.questions.find(q=>q.id===id).prompt)
  if(a==='expand')closed=closed.size?new Set():new Set(branches().map(g=>g.id))
