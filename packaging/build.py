@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT/'packaging/VERSION').read_text().strip()
@@ -43,8 +44,11 @@ def smoke(binary):
             assert b'Compare A/B' in load('/evaluate.js') and b'.ab-pair' in load('/evaluate.css')
             assert b'sharedPage' in load('/rules.js') and b'.rule-picker' in load('/rules.css')
             assert json.loads(load('/api/rules'))==[]
-            assert b'regressionPage' in load('/regressions.js') and b'.reg-page' in load('/regressions.css')
-            assert json.loads(load('/api/regressions'))==[]
+            assert b'regressions.js' not in load('/') and b'regressionPage' not in load('/app.js')
+            for removed in ('/api/regressions','/regressions.js','/regressions.css'):
+                try:load(removed)
+                except urllib.error.HTTPError as exc:assert exc.code==404
+                else:raise AssertionError('Retired route still served')
             plans=json.loads(load('/api/list'))
             assert sorted(x['questions'] for x in plans)==[3,3]
             assert not json.loads(load('/api/models'))
@@ -54,8 +58,9 @@ def smoke(binary):
             res=subprocess.run([mcp['command'],*mcp['args']],env=dict(env,**mcp['env']),cwd=home,
                                input=''.join(json.dumps(v)+'\n' for v in messages).encode(),
                                stdout=subprocess.PIPE,timeout=50,check=True)
-            tools=json.loads(res.stdout.splitlines()[-1])['result']['tools']
-            assert len(tools)==16 and {'find_regressions','save_regression'}<={t['name'] for t in tools}
+            tools={t['name'] for t in json.loads(res.stdout.splitlines()[-1])['result']['tools']}
+            assert len(tools)==14 and {'evaluation_status','start_evaluation','save_item'}<=tools
+            assert not tools.intersection({'find_regressions','save_regression'})
         finally:
             if os.name == 'nt':
                 subprocess.run(['taskkill','/PID',str(app.pid),'/T','/F'],check=False)

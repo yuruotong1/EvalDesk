@@ -14,7 +14,6 @@ def data_home():
 HOME=data_home()
 DB=HOME/'desk.sqlite3'
 os.umask(0o077)
-EXTENDED='Extended'
 
 def check(value,message):
     if not value:raise ValueError(message)
@@ -99,8 +98,6 @@ def init():
         db.execute('CREATE INDEX IF NOT EXISTS h1 ON history(sid,rev)')
         import shared_rules
         shared_rules.init(db)
-        import regressions
-        regressions.init(db)
         if not db.execute('SELECT 1 FROM history LIMIT 1').fetchone():
             for s in json.loads((BASE/'seed.json').read_text(encoding='utf8')):
                 save(db,s,'Import','Imported starter plans',tag='Initial version')

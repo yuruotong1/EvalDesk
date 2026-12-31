@@ -1,4 +1,0 @@
-interface:
-  display_name: "Remember a correction"
-  short_description: "Turn a chat correction into a reusable skill check"
-  default_prompt: "Use $evaldesk-regression to turn my corrections in this conversation into a regression question for the skill I used."

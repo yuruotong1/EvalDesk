@@ -75,6 +75,35 @@ class Studio(unittest.TestCase):
         self.job=ev.status('sample',j['id'])['job']
         self.assertEqual(self.job['state'],'done',self.job.get('error'))
         self.apply=dict(cmd='apply',sid='sample',job=j['id'],digest=self.job['digest'],confirm=True)
+    def test_upgrade_keeps_private_checks_out_of_rewrites(self):
+        s=core.get('sample')['data']
+        s['questions']=[dict(regression=dict(holdout=x)) for x in (False,True)]
+        records=[dict(pos=i,rating=core.js(dict(scores=dict(metric=v),ok=False,flags=[])),ref=None)
+                 for i,v in enumerate((67,11))]
+        rounds=[dict(blocks=['aggregate with private results'])]
+        self.assertEqual(ev.rewrite_feedback(s,records,rounds),rounds)
+        s['regressionPlan']=True
+        self.assertEqual(ev.rewrite_feedback(s,records,rounds),[dict(name='Meaning',count=1,mean=67)])
+        self.assertEqual(ev.rewrite_feedback(s,records[1:],rounds),[])
+
+    def test_upgrade_preserves_scores_when_all_data_is_test_only(self):
+        self.draft()
+        with core.connect(True) as db:
+            s=core.unpack(core.row(db,'sample'))
+            s['regressionPlan']=True
+            s['questions'][0]['regression']=dict(holdout=True)
+            rev=core.save(db,s,'test','legacy import')['revision']
+        job=ev.action(dict(sid='sample',revision=rev,digest=self.base['digest'],agent=self.model,
+                           cmd='start',consent=True,optimize=True,limit=2,target=95))['job']['id']
+        for _ in range(250):
+            if job not in ev.events:break
+            time.sleep(.02)
+        result=ev.status('sample',job)['job']
+        self.assertEqual((result['state'],result.get('score')),('done',60))
+        self.assertEqual(len(result['optimization']['history']),1)
+        self.assertEqual(len(core.get('sample')['data']['runs']),1)
+        self.assertFalse(any('Improve the following skill' in c for c in self.server.calls))
+        self.assertIn('Original',self.skill.read_text())
     def test_discovery(self):
         req=dict(cmd='discover',id=self.model,url=self.cfg['url'])
         before=providers.path().read_bytes()

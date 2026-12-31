@@ -108,7 +108,6 @@ function studioPage(){
  <section class="card pad studio-plan"><label>Evaluation plan<select id="studioPlan">${opts(list.filter(x=>!x.removed).map(x=>[x.id,x.name]),sid)}</select></label>
  <div class="studio-meta"><span class="row">${bindingButton()}</span><span>${count} ${count===1?'question':'questions'} · Pass mark <b>${mark} / 100</b></span></div></section>
  ${activeEval?`<div class="row spread card pad"><b data-stage>${esc(activeEval.stage)}</b>${btn('evaluate',evalLabel(),'play','primary')}</div>`:!runner?`<div class="note">Choose a model in Models to begin. ${modelHint()}</div>`:errors.length?`<div class="note warn">${errors.map(esc).join('<br>')} ${btn('page','Open plan','right','plain link','tree')}</div>`:''}
- ${S.regressionPlan?'<div class="note">Regression plan · Rewrites use general principles and counts from missed checks. Test-only questions affect the score and stay out of rewrite feedback. '+btn('reg-skill','View corrections','right','plain link',S.skill)+'</div>':''}
  <div class="mode-grid">
  ${task(false,'Evaluate once','Run the full plan and see the scores and reasons for deductions. The skill stays unchanged.','Evaluate once')}
  ${task(true,'Optimize until passed','Test the original first. Improve a copy and retest until it meets all plan requirements or reaches the rewrite limit. Review the changes before applying.','Optimize skill')}

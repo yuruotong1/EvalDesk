@@ -1,9 +1,8 @@
-### Turn a chat correction into a regression test
+### A simpler workspace
 
-- In the original conversation, ask EvoDesk to save the fix as a regression question. Reconnect your local MCP client to discover `find_regressions` and `save_regression`. The optional helper skill is in `examples/evaldesk-regression`.
-- Open **Regressions** to review the original request, corrections, test prompt and grading guide. Save another correction on the same question. Incomplete cases stay out of the plan.
-- **AI Studio** can retest a private copy. The rewrite step receives general guidance and counts from eligible checks. Mark a question **Test only** to keep its feedback out of rewrites. Repeated feedback without score improvement stops the loop.
-- Capture is local. EvalDesk does not scan chat history, run a model or modify the skill when saving a correction. A separately started evaluation uses the selected provider.
+- The Regressions page, chat capture tools and optional companion skill have been removed. Use **Questions** in a plan to manage test cases.
+- The update keeps existing plans, scores and preferences. Old chat notes stay in the local database and are no longer loaded by the app. Previously marked test-only questions stay out of rewrite feedback.
+- Restart EvalDesk and reconnect your MCP client to refresh the tool list. If you separately installed the chat capture helper, remove it from your client.
 
 ### Choose your download
 

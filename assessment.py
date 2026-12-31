@@ -54,7 +54,10 @@ def find(db,sid,job):
 def progress(db,r):
     meta=json.loads(r['meta'])
     meta.pop('styleMemory',None)
-    meta.pop('regressionMemory',None)
+    meta.pop('regressionMemory',None)  # Do not expose private metadata from older jobs.
+    if meta.get('optimization'):
+        for field in ('directions','lastDirections'):
+            meta['optimization'].pop(field,None)
     answered,done=db.execute("SELECT count(answer),count(rating) FROM attempts WHERE job=?",(r['id'],)).fetchone()
     return dict(id=r['id'],agent=r['mode'],agentLabel=meta.get('providerLabel') or ai.label(r['mode']),base=r['base'],name=r['name'],state=r['status'],seq=r['seq'],
         started=r['started'],answered=answered,done=done,**meta)
@@ -216,23 +219,11 @@ def finish(db,r,s):
     verdict='Failed' if any(x['blocks'] for x in results) else 'Passed'
     opt=meta.get('optimization')
     if opt:
-        if s.get('regressionPlan') is True:
-            import regressions
-            # Never surface examples, answers, or holdout scores to the rewriter.
-            opt['directions']=regressions.feedback(s,records,adjusted_rating,meta.get('regressionMemory'))
-        opt['history'].append(dict(step=opt['step'],digest=meta['digest'],score=score,verdict=verdict,
-                                   rounds=[dict(parts=x['parts'],blocks=x['blocks']) for x in results]))
+        if not opt['history'] or opt['history'][-1]['step']!=opt['step']:
+            opt['history'].append(dict(step=opt['step'],digest=meta['digest'],score=score,verdict=verdict,
+                                       rounds=[dict(parts=x['parts'],blocks=x['blocks']) for x in results]))
         opt['eligible']=verdict=='Passed' and score>=opt['target']
-        can_improve = 'directions' not in opt or bool(opt['directions'])
-        if 'directions' in opt and opt['step'] and opt['history'][-2]['score']>=score:
-            # Stop retrying identical feedback without an improvement.
-            if opt.get('lastDirections')==opt['directions'] and not opt['eligible']:
-                can_improve=False
-                opt['stopReason']='Score did not improve and the same corrections returned.'
-        if not can_improve and not opt['eligible'] and not opt.get('stopReason'):
-            opt['stopReason']='No eligible correction to guide another rewrite.'
-        if not opt['eligible'] and opt['step']<opt['limit'] and can_improve:
-            if 'directions' in opt:opt['lastDirections']=opt['directions']
+        if not opt['eligible'] and opt['step']<opt['limit'] and not opt.get('stopReason'):
             opt['rewrite']=True
             update(db,r['id'],'running',optimization=opt,stage='Improving a private copy',pending=0)
             return True
@@ -246,6 +237,22 @@ def finish(db,r,s):
     save(db,current,'EvalDesk','Completed evaluation · '+r['name'])
     update(db,r['id'],'done',optimization=opt,stage='Complete',pending=0,results=results,score=score,verdict=verdict)
 
+def rewrite_feedback(s,records,rounds):
+    # Previously saved test-only questions must never guide a rewrite, even
+    # when resuming a paused job. No legacy notes or source tables are read.
+    if not s.get('regressionPlan'):
+        return rounds
+    weights,_=definitions(s)
+    grades={}
+    for a in records:
+        tag=s['questions'][a['pos']].get('regression')
+        if not isinstance(tag,dict) or tag.get('holdout') is not False:continue
+        scores,ok,confirmed,_=adjusted_rating(json.loads(a['rating']),json.loads(a['ref'] or '{}'))
+        for k,v in scores.items():
+            if k in weights and (v<100 or not ok or confirmed):
+                grades.setdefault(k,[]).append(v)
+    return [dict(name=weights[k]['name'],count=len(v),mean=round(sum(v)/len(v),3)) for k,v in grades.items()]
+
 def worker(sid,job,stop,body):
     try:
         with connect() as db:
@@ -255,8 +262,18 @@ def worker(sid,job,stop,body):
         while True:
             opt=meta.get('optimization')
             if opt and opt.get('rewrite'):
-                summary=opt.get('directions',opt['history'][-1]['rounds'])
-                body=studio.rewrite(body,summary,stop,agent)
+                rounds=opt['history'][-1]['rounds']
+                if s.get('regressionPlan'):
+                    with connect() as db:
+                        records=attempts(db,find(db,sid,job))
+                    rounds=rewrite_feedback(s,records,rounds)
+                    if not rounds:
+                        with connect(True) as db:
+                            opt.update(rewrite=False,stopReason='No eligible feedback for another rewrite.')
+                            update(db,job,optimization=opt)
+                            finish(db,find(db,sid,job),s)
+                        break
+                body=studio.rewrite(body,rounds,stop,agent)
                 if stop.is_set():raise ai.Paused()
                 with connect(True) as db:
                     db.execute('UPDATE revisions SET candidate=? WHERE job=?',(body,job))
@@ -335,9 +352,6 @@ def action(req):
                 meta['styleMemory']=preferences.snapshot(db,s)
                 meta['providerLabel']=ai.label(agent)
                 if req.get('optimize'):
-                    if s.get('regressionPlan') is True:
-                        import regressions
-                        meta['regressionMemory']=regressions.memory(db,s)
                     target=req['target'];limit=req['limit']
                     num(target,s['settings']['threshold'],100)
                     num(limit,1,5,True)

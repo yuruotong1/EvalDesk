@@ -139,7 +139,7 @@ async function showLibraryFile(){
    ${x.description?'<p class="muted wrap">'+esc(x.description)+'</p>':''}
    ${x.related.length?'<div class="row"><small>Local dependencies</small>'+x.related.map(k=>skills.some(s=>s.name===k)?btn('skill-show',k,'arrow','plain link',k):esc(k)).join(' ')+'<small>Migrate separately</small></div>':''}
    <div class="row"><small>Plans</small>${matches.map(v=>btn('suite',v.name,'tree','plain link',v.id)).join('')||'<small>None</small>'}
-   ${btn('skill-create','Create evaluation plan','plus','plain link',x.name)}${btn('reg-skill','Regressions','time','plain link',x.name)}</div></div>
+   ${btn('skill-create','Create evaluation plan','plus','plain link',x.name)}</div></div>
    <div class="file-picker row"><select id="inspectFile" aria-label="Select skill file" class="fill">${opts(paths.map(k=>[k,k]),libraryFile)}</select>
    <small>${paths.length} files</small>${x.body!=null?btn('skill-copy','Copy text','copy','icon'):''}</div>
    ${x.body==null?empty('Preview unavailable',x.files[x.path]+' bytes. Text previews support files up to 500 KB .'):'<pre class="source-text" tabindex="0">'+esc(x.body)+'</pre>'}`
