@@ -84,6 +84,7 @@ function tree(){
  <div class="card pad rule-side"><div class="row spread"><h2>Shared rules</h2>${btn('rule-plan','Link rules','plus','plain link')}</div>
  <p>${rulePills(c)||'Link a rule to grade every question in this plan.'}</p>
  ${btn('page','Manage shared rules','','plain link','rules')}</div>
+ <div class="card pad rule-side"><div class="row spread"><h2>Review preferences</h2>${btn('preferences','Manage','settings','plain link')}</div><small>Personalize subjective grading for this skill.</small></div>
  <div class="card pad score"><div class="row spread" style="margin:0 0 13px"><h2>Scoring rules</h2>${btn('edit-settings','Edit scoring rules','settings','icon')}</div>
  ${[['Pass mark',c.threshold+' pts'],['Rounds',c.rounds],['Minimum per criterion',c.minimum+' pts'],['Mean clarity',c.average+' pts'],['Minimum clarity',c.floor+' pts']].map(([k,v])=>`<div class="row spread"><small>${k}</small><b>${v}</b></div>`).join('')}
  <div class="rule"><div class="divider"></div><p>${esc(c.policy)}</p><h3 class="row shade">${ic('shield')}Independence check</h3><p>${esc(c.independence)}</p></div></div>
@@ -170,6 +171,7 @@ function edit(kind,id,parent){
  if(kind==='settings')body=grid(...[['threshold','Pass mark per round'],['rounds','Rounds'],['minimum','Minimum score per criterion'],['average','Mean clarity'],['floor','Minimum clarity per response']].map(([k,l])=>input(k,l,'number')))+ta('policy','Additional requirements',3,false)+ta('independence','Independence check',3,false)+'<div class="note">These settings apply to the local plan. Existing snapshots stay unchanged.</div>'
  if(kind==='question')body=grid(add?input('id','Question ID','text','Q-'+Date.now().toString().slice(-6)):'<label>Question ID '+esc(id)+'</label>',sel('segment','Set',[['Core','Core'],['Extended','Extended']],'Extended'),input('topic','Topic name','text',query.t||currentNode()?.name||'Uncategorized'),input('label','Label or outcome','text','General'))+ta('prompt','Prompt shown to the skill',5)+ta('rubric','Scoring guide · Evaluator only',4)+'<label>Linked criteria</label><div class="checks">'+nodePaths(S.groups).map(([id,name])=>({id,name})).map(v=>`<label><input type="checkbox" value="${v.id}" name="criteria" ${(o.criteria||[query.c]).includes(v.id)?'checked':''}>${esc(v.name)}</label>`).join('')+'</div><details style="margin-top:14px"><summary>Extra grading fields</summary>'+ta('extra','JSON object',5,false)+'</details>'
  if(kind==='run')body=grid(input('name','Skill version or batch'),input('date','Date','date',new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)),input('round','Round','number',1),input('score','Score','number'),input('version','Rubric version','text','#'+rev))+ta('note','Notes and evidence',4,false)+ta('detail','Score details or evidence IDs · JSON object',4,false)
+ if(kind==='question')body+=gradingType(o,'Follow each criterion')
  if(kind==='settings'||kind==='question')body+=rulePicker(o,kind==='settings'?'Apply to all questions in this plan.':'Apply to this question. Plan and category rules are inherited.')
  dialog((kind==='freeze'?'Save ':kind==='settings'?'Edit ':add?'New ':'Edit ')+names[kind].toLowerCase(),body,async f=>{
   let v=Object.fromEntries(f),move=v.move;delete v.move
@@ -200,6 +202,7 @@ async function copy(v){
  try{await navigator.clipboard.writeText(v);toast('Copied')}catch{dialog('Copy manually','<textarea readonly rows="10">'+esc(v)+'</textarea>')}
 }
 async function act(a,id,p){
+ if(a==='preferences')return preferenceDialog()
  if(a.startsWith('rule-'))return ruleAction(a,id)
  if(a.startsWith('studio-'))return studioAction(a,id)
  if(a.startsWith('skill-'))return libraryAction(a,id)

@@ -31,8 +31,8 @@ function drawNode(n,i,depth=0){
  return `<section class="branch ${root?'root':''}" style="--c:${palette[i%5]}">
   <div class="branch-row ${group?'parent':''}" data-node="${id}" draggable="true">
    <span class="handle" title="Drag to reorder">⠿</span>${arrow}${icon}
-   <div class="fill"><button class="item-name" title="View questions for “${title}”" data-act="filter" data-id="${id}">${title}</button>${root?`<select class="priority ${n.priority==='high'?'high':''}" data-priority="${id}" aria-label="${title}priority" title="High priority issues need your review. Normal issues are scored automatically.">${opts([['low','Low'],['high','High']],n.priority||'low')}</select>`:''}
-   ${n.description?'<div class="muted">'+esc(n.description)+'</div>':''}${rulePills(n)}</div>
+   <div class="fill"><button class="item-name" title="View questions for “${title}”" data-act="filter" data-id="${id}">${title}</button>${root?`<select class="priority ${n.priority==='high'?'high':''}" data-priority="${id}" aria-label="${title}priority" title="High priority subjective deductions need review. Objective criteria use scores directly.">${opts([['low','Low'],['high','High']],n.priority||'low')}</select>`:''}
+   ${n.description?'<div class="muted">'+esc(n.description)+'</div>':''}${n.judging?pill(n.judging==='subjective'?'Subjective':'Objective',''):''}${rulePills(n)}</div>
    ${btn('filter',count+(count===1?' question':' questions'),'','plain link count',n.id)}
    <span class="weight">${weight?weight+' pts':group?'0 pts':'No weight'}</span>
    <div class="actions">${treeButton('add','Add child','plus',n.id,'icon plus')}${treeButton('edit','Edit','edit',n.id)}${treeButton('remove','Delete','trash',n.id,'icon danger')}</div>
@@ -102,7 +102,7 @@ function editRow(action,id){
  ${controls}</div>${inherit?'<small>'+inherit+'</small>':''}
  ${add?'':`<div class="row more"><label class="fill">Parent<select name="parent">${opts(choices,parent?.id||'')}</select></label>
  <label class="fill">Requirements<textarea name="description" maxlength="4000" rows="1" placeholder="Optional">${esc(n.description)}</textarea></label></div>`}`
- if(!remove)form.insertAdjacentHTML('beforeend',rulePicker(add?{}:n))
+ if(!remove)form.insertAdjacentHTML('beforeend',gradingType(add?{}:n,root?'Default · Subjective':'Inherit from parent')+rulePicker(add?{}:n))
  form.insertAdjacentHTML('beforeend','<span class="row-error" role="alert"></span>')
  if(id&&add&&closed.delete(id))$('#treeCard').innerHTML=outline()
  const row=id?rowFor(id):null
@@ -129,7 +129,7 @@ function editRow(action,id){
    }else{
     const name=f.get('name').trim()
     if(!name)throw Error('Enter a name.')
-    const values={name,ruleIds:f.getAll('ruleIds')}
+    const values={name,ruleIds:f.getAll('ruleIds'),judging:f.get('judging')}
     if(root)values.priority=f.get('priority')
     if(!group)values.weight=Number(f.get('weight'))
     if(add){

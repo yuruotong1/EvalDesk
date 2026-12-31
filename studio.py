@@ -84,6 +84,7 @@ def propose_rubric(s,context,instruction,model):
             else:
                 num(n.get('weight'),.01,100)
                 obj.update(weight=n['weight'],description=text(n.get('description',old.get(k,{}).get('description','')),4000,True))
+            if old.get(k,{}).get('judging'):obj['judging']=old[k]['judging']
             if old.get(k,{}).get('ruleIds'):obj['ruleIds']=old[k]['ruleIds']
             output.append(obj)
         return output

@@ -60,6 +60,73 @@ class Evaluate(unittest.TestCase):
         return ev.status('s',job,True)['job']
     def decide(self,j,choice):
         return ev.action(dict(cmd='decide',key='x',sid='s',job=j['id'],cycle=1,pos=0,choice=choice,seq=j['seq']))['job']
+    def compare(self,j,side='B'):
+        req=dict(cmd='compare',sid='s',job=j['id'],seq=j['seq'],cycle=1,pos=0,key='x',consent=True)
+        result=dict(original_style='Lead with context',alternative_style='Lead with a request',alternative='A different answer')
+        with patch('preferences.secrets.choice',return_value=side),patch.object(ai,'ask',return_value=json.dumps(result)) as mocked:
+            next_job=ev.action(req)['job']
+            cached=ev.action(dict(req,seq=next_job['seq']))['job']
+            self.assertEqual(mocked.call_count,1)
+            self.assertEqual(cached['items'],next_job['items'])
+            self.assertNotIn('hidden answer',mocked.call_args.args[0])
+        return next_job
+
+    def test_ab_remembers_original_and_isolates_grader(self):
+        old=self.start()
+        j=self.compare(old)
+        with self.assertRaises(ValueError):self.decide(old,'A')
+        result=ev.action(dict(cmd='decide',sid='s',job=j['id'],seq=j['seq'],cycle=1,pos=0,key='x',choice='B',remember=True))['job']
+        self.assertEqual((result['score'],result['verdict']),(100,'Passed'))
+        self.prompts.clear()
+        j=self.start()
+        self.assertNotIn('Lead with context',self.prompts[1])
+        self.assertIn('Lead with context',self.prompts[2])
+        self.assertNotIn('A different answer',self.prompts[2])
+        self.assertNotIn('styleMemory',j)
+        self.assertNotIn('Lead with context',core.js(core.get('s')))
+        with self.assertRaises(ValueError):self.decide(j,'B')
+
+    def test_ab_alternative_fails_without_memory(self):
+        j=self.compare(self.start(),'A')
+        result=self.decide(j,'B')
+        self.assertEqual((result['score'],result['verdict']),(85,'Failed'))
+        self.assertFalse(ev.action(dict(cmd='preferences',sid='s',revision=core.get('s')['revision']))['entries'])
+
+    def test_objective_score_only_and_preference_management(self):
+        req=dict(sid='s',revision=core.get('s')['revision'],key='x',trait='Prefer a short lead')
+        for _ in range(2):entry=ev.action(dict(req,cmd='remember'))['entries'][0]
+        self.assertEqual(entry['votes'],2)
+        core.change(dict(action='edit',kind='question',id='internal',sid='s',revision=req['revision'],value=dict(judging='objective')))
+        j=self.start()
+        self.assertEqual((j['state'],j['score'],j['verdict']),('done',85,'Passed'))
+        self.assertNotIn(req['trait'],self.prompts[2])
+        self.assertFalse(ev.action(dict(req,cmd='forget',revision=core.get('s')['revision'],latest=entry['latest']))['entries'])
+
+    def test_mixed_criteria_never_share_preferences(self):
+        import preferences
+        s=core.get('s')['data']
+        leaf=s['groups'][0]['items'][0]['items'][0]
+        s['groups'][0]['judging']='objective'
+        leaf['judging']='subjective'
+        q=dict(s['questions'][0],criteria=['top','x'])
+        saved={'top':{'noise':2},'x':{'relevant':3}}
+        self.assertEqual(preferences.grading(s,q,{},saved)['stylePreferences'],{'x':{'relevant':3}})
+        self.assertEqual(preferences.grading(s,dict(q,judging='objective'),{},saved),{})
+        self.assertEqual([f['key'] for f in ev.flags_for(s,q,dict(scores={'top':80,'x':85}))],['x'])
+        with core.connect(True) as db:
+            preferences.remember(db,s,'x','relevant')
+            self.assertFalse(preferences.snapshot(db,dict(s,skill='unrelated')))
+            self.assertFalse(preferences.snapshot(db,dict(s,id='unrelated')))
+
+    def test_bad_pair_is_not_saved(self):
+        j=self.start()
+        req=dict(sid='s',seq=j['seq'],cmd='compare',key='x',cycle=1,pos=0,job=j['id'])
+        with self.assertRaises(ValueError):ev.action(req)
+        with patch.object(ai,'ask',return_value='{"alternative":"sample response"}'),patch.object(ai,'RATING_RETRY_DELAYS',(0,0)):
+            with self.assertRaises(ValueError):ev.action(dict(req,consent=True))
+        self.assertEqual(ev.status('s')['job']['seq'],j['seq'])
+        self.assertEqual(self.decide(j,'dismiss')['verdict'],'Passed')
+
     def test_card_review_and_decision(self):
         j=self.start()
         def card():

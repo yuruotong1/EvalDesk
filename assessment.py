@@ -2,10 +2,11 @@
 from core import connect,check,uid,unpack,row,save,js,text,num,nodes
 import datetime,json,threading
 import model_runner as ai
-import studio,catalog,shared_rules
+import studio,catalog,shared_rules,preferences
 
 def install():
     with connect(True) as db:
+        preferences.install(db)
         db.execute("""CREATE TABLE IF NOT EXISTS sessions(
             id TEXT PRIMARY KEY, sid TEXT NOT NULL, base INTEGER NOT NULL, name TEXT NOT NULL,
             mode TEXT NOT NULL, status TEXT NOT NULL, seq INTEGER DEFAULT 1,
@@ -52,6 +53,7 @@ def find(db,sid,job):
 
 def progress(db,r):
     meta=json.loads(r['meta'])
+    meta.pop('styleMemory',None)
     answered,done=db.execute("SELECT count(answer),count(rating) FROM attempts WHERE job=?",(r['id'],)).fetchone()
     return dict(id=r['id'],agent=r['mode'],agentLabel=meta.get('providerLabel') or ai.label(r['mode']),base=r['base'],name=r['name'],state=r['status'],seq=r['seq'],
         started=r['started'],answered=answered,done=done,**meta)
@@ -145,7 +147,7 @@ def status(sid,job='',detail=False,scores=None):
                 g=json.loads(a['rating']) if a['rating'] else {}
                 if not detail and (not g.get('flags') or len(g['flags'])==len(json.loads(a['ref'] or '{}'))):continue
                 out['items'].append(dict(cycle=a['cycle'],pos=a['pos'],qid=q['id'],prompt=q['prompt'],
-                    rubric=q['rubric'],answer=a['answer'],rating=g,decisions=json.loads(a['ref'] or '{}')))
+                    rubric=q['rubric'],comparable=not ai.isword(q),answer=a['answer'],rating=g,decisions=json.loads(a['ref'] or '{}')))
         return dict(job=out)
 
 def update(db,job,state=None,**fields):
@@ -155,11 +157,12 @@ def update(db,job,state=None,**fields):
 
 def flags_for(s,q,rating):
     out=[]
+    kinds=preferences.modes(s,q)
     for root in s['groups']:
         if root.get('priority')!='high':continue
         for n in nodes([root]):
             k=n['id']
-            if k in q['criteria'] and rating['scores'].get(k,100)<100:
+            if k in q['criteria'] and kinds[k]!='objective' and rating['scores'].get(k,100)<100:
                 out.append(dict(key=k,group=root['name'],item=n['name'],score=rating['scores'][k]))
     return out
 
@@ -282,6 +285,7 @@ def run_cycle(sid,job,stop,body,agent,s,lookup,meta):
             settings=s['settings']
             rules=shared_rules.for_question(s,q)
             if rules:settings=dict(settings,sharedRules=rules)
+            settings=preferences.grading(s,q,settings,meta.get('styleMemory',{}))
             rating=ai.grade(q,answer,lookup,settings,stop,agent)
             rating['flags']=flags_for(s,q,rating)
             with connect(True) as db:
@@ -292,6 +296,10 @@ def run_cycle(sid,job,stop,body,agent,s,lookup,meta):
 
 def action(req):
     sid=req['sid'];cmd=req['cmd'];job=req.get('job','')
+    if cmd in ('preferences','forget','remember'):return preferences.manage(req)
+    if cmd=='compare':
+        preferences.compare(req)
+        return status(sid,job)
     launch=False
     with lock:
         with connect(True) as db:
@@ -309,6 +317,7 @@ def action(req):
                 match=next((x for x in ai.installed() if x['name']==s['skill']),None)
                 label=(match['title']+' · '+match['source'])[:105] if match else s['skill']
                 meta=dict(skill=s['skill'],skillLabel=label,count=p['count'],rounds=p['rounds'],digest=digest,stage='Checking independence',error='')
+                meta['styleMemory']=preferences.snapshot(db,s)
                 meta['providerLabel']=ai.label(agent)
                 if req.get('optimize'):
                     target=req['target'];limit=req['limit']
@@ -345,8 +354,11 @@ def action(req):
                     a=db.execute('SELECT * FROM attempts WHERE job=? AND cycle=? AND pos=?',key).fetchone()
                     check(a and req['key'] in [f['key'] for f in json.loads(a['rating'])['flags']],'Critical issue not found')
                     decisions=json.loads(a['ref'] or '{}')
-                    check(req['key'] not in decisions and req['choice'] in ('confirm','dismiss'),'Select a valid decision')
-                    decisions[req['key']]=req['choice']
+                    choice=req['choice']
+                    if choice in ('A','B'):
+                        choice=preferences.choose(db,req,unpack(row(db,sid,r['base'])))
+                    check(req['key'] not in decisions and choice in ('confirm','dismiss'),'Select a valid decision')
+                    decisions[req['key']]=choice
                     db.execute('UPDATE attempts SET ref=? WHERE job=? AND cycle=? AND pos=?',(js(decisions),*key))
                     if finish(db,r,unpack(row(db,sid,r['base']))):
                         body=db.execute('SELECT candidate FROM revisions WHERE job=?',(job,)).fetchone()[0]

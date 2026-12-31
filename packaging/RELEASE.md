@@ -1,14 +1,9 @@
-### Shared grading rules
+### Blind A/B review and personal grading preferences
 
-Write a requirement once in **Shared rules**. Reuse it across plans, categories, criteria and individual questions. Each rule lists where it is used. Edits update linked plans together while preserving the rules used for previous and ongoing evaluations.
-
-### Question-by-question results
-
-- See the score and counts for passed, failed, pending and review questions. Each question counts once across all rounds.
-- Filter the list by status and expand a question to see its score and the reason for each round. Failed questions appear first.
-- Compare the original skill with revisions during optimization. Scores stay provisional until grading and review are complete.
-
-The score calculation is unchanged. A failed required check can still block a pass above the target score.
+- For high-priority subjective text findings, choose **Compare A/B** to see two responses in random order. The extra model request may incur charges. You can still review directly.
+- Choose the original to remove a deduction or the rewrite to confirm a critical issue. Preview the effect before saving.
+- Keep, edit or skip each suggested preference. Manage saved preferences in **Rubric → Review preferences**. Future runs use preferences only for the matching plan, skill and subjective criterion.
+- Select **Objective** in the rubric or question editor to score directly without a review prompt or personal preferences.
 
 ### Choose your download
 

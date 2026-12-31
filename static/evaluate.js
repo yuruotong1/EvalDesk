@@ -71,18 +71,75 @@ async function showEvaluation(id=''){
  paintEval(info)
  evaluation.showModal()
 }
-function evidence(a){
- return `<div class="proof"><b>Prompt</b><p>${esc(a.prompt)}</p><b>Response</b><p>${esc(a.answer)}</p><b>Scoring guide</b><p>${esc(a.rubric)}</p><b>AI rationale</b><p>${esc(a.rating.reason)}</p></div>`
+function gradingType(o={},fallback='Inherit from parent'){
+ return '<label>Grading type<select name="judging">'+opts([['',fallback],['subjective','Subjective · Use preferences'],['objective','Objective · Score only']],o?.judging||'')+'</select></label>'
+}
+async function preferenceDialog(){
+ const scope={sid,revision:rev}
+ const {entries}=await api('evaluation',{...scope,cmd:'preferences'})
+ const labels=new Map(nodePaths(S.groups))
+ const list=entries.map((e,i)=>`<div class="memory-row"><div><b>${esc(labels.get(e.criterion)||e.criterion)} · ×${e.votes}</b><p>${esc(e.trait)}</p></div>
+  <button type="button" class="plain" data-forget="${i}">Forget</button></div>`).join('')
+ const eligible=[...labels].filter(([key])=>S.questions.some(q=>q.criteria.includes(key)&&subjective(key,q)))
+ dialog('Review preferences',`<p class="muted">Saved for this plan and linked skill. Only subjective grading uses these preferences. Changes apply to new runs.</p>
+ ${list||'<p>No preferences yet. Choose a response during A/B review to save one.</p>'}
+ ${eligible.length?'<label>Criterion<select name="key">'+opts(eligible,'')+'</select></label><label>New preference<textarea required maxlength="200" name="trait" rows="2"></textarea></label>':''}`,eligible.length?async f=>{
+  await api('evaluation',{...scope,cmd:'remember',key:f.get('key'),trait:f.get('trait')})
+  await preferenceDialog()
+ }:null,'Add preference')
+ for(const b of modal.querySelectorAll('[data-forget]'))b.onclick=async()=>{
+  const e=entries[b.dataset.forget]
+  if(!confirm('Forget this preference for future evaluations?'))return
+  try{await api('evaluation',{...scope,cmd:'forget',key:e.criterion,trait:e.trait,latest:e.latest});await preferenceDialog()}
+  catch(err){$('#error').textContent=err.message}
+ }
+}
+function subjective(key,q){
+ const find=(items,inherited)=>{for(const n of items){
+  const kind=n.judging||inherited
+  if(n.id===key)return kind
+  if(n.items){const child=find(n.items,kind);if(child)return child}
+ }}
+ return (q.judging||find(S.groups,'subjective'))==='subjective'
 }
 function renderReview(j){
  const a=j.items.find(a=>a.rating.flags.some(f=>!a.decisions[f.key]))
  const f=a.rating.flags.find(f=>!a.decisions[f.key])
  const attrs=`data-pos="${a.pos}" data-cycle="${a.cycle}" data-key="${esc(f.key)}"`
- return [`<div class="row spread"><b class="red">High priority · ${esc(f.group)} / ${esc(f.item)}</b>${pill('Remaining '+j.pending+' items','amber')}</div>
- <small> ${esc(j.agentLabel)} · ${esc(j.skillLabel||j.skill)} · Round ${a.cycle} · ${esc(a.qid)} · AI score ${f.score} / 100</small>
- ${evidence(a)}<div class="note">Confirming fails this run. Dismissing removes the deduction and preserves the original rating.</div>`,
- eb('close','Later')+eb('dismiss','Dismiss as false positive','',attrs)+eb('confirm','Confirm issue','danger',attrs)]
+ const pair=a.rating.pairs?.[f.key]
+ const head=`<div class="row spread"><b>${esc(f.item)}</b>${pill(j.pending+' remaining','amber')}</div>
+ <small>${esc(a.qid)} · Round ${a.cycle} · ${esc(f.group)}</small><div class="ab-prompt">${esc(a.prompt)}</div>`
+ if(pair&&!manualReview){
+  const cards=['A','B'].map(side=>`<article><h3>${side}</h3><p>${esc(side===pair.original?a.answer:pair.alternative)}</p>
+   ${eb('pick','Choose '+side,'','data-choice="'+side+'" aria-pressed="false"')}</article>`).join('')
+  return [head+`<div class="ab-pair">${cards}</div><div id="ab-decision" hidden></div>`,
+   eb('manual','Review directly','plain')+eb('close','Later')+eb('save-choice','Save choice','primary',attrs+' disabled')]
+ }
+ const compare=a.comparable&&!manualReview
+ const direct=`<small>AI score ${f.score} / 100</small><div class="proof"><b>Response</b><p>${esc(a.answer)}</p><b>Scoring guide</b><p>${esc(a.rubric)}</p><b>AI rationale</b><p>${esc(a.rating.reason)}</p></div>`
+ if(compare)return [head+`<div class="note">Compare two answers in random order. Choosing the original removes this deduction. Choosing the rewrite confirms a critical issue and fails this round.</div>
+ <small>Uses ${esc(j.agentLabel)} to draft one alternative from this prompt, response and scoring guide. Model charges may apply.</small>`,
+ eb('manual','Review directly','plain')+eb('close','Later')+eb('compare','Compare A/B','primary',attrs)]
+ return [head+direct,`${a.comparable?eb('blind','A/B review','plain'):''}${eb('close','Later')}${eb('dismiss','Dismiss as false positive','',attrs)}${eb('confirm','Confirm issue','danger',attrs)}`]
 }
+function selectAnswer(b){
+ const save=evaluation.querySelector('[data-eval="save-choice"]')
+ const d=save.dataset
+ const a=evalInfo.job.items.find(i=>i.pos===+d.pos&&i.cycle===+d.cycle)
+ const pair=a.rating.pairs[d.key]
+ const side=b.dataset.choice
+ for(const pick of evaluation.querySelectorAll('[data-eval="pick"]'))pick.setAttribute('aria-pressed',pick===b)
+ const original=pair.original===side
+ const panel=$('#ab-decision')
+ panel.hidden=false
+ panel.innerHTML=`<strong>${side} · ${original?'Original — remove this deduction':'Rewrite — confirm the issue and fail this round'}</strong>
+ <label><input type="checkbox" checked id="ab-remember"> Remember this preference for future grading</label>
+ <textarea id="ab-trait" aria-label="Preference" maxlength="200" rows="2">${esc(original?pair.originalStyle:pair.alternativeStyle)}</textarea>`
+ $('#ab-remember').onchange=e=>$('#ab-trait').disabled=!e.target.checked
+ save.disabled=false;save.dataset.choice=side
+ panel.scrollIntoView({block:'nearest'})
+}
+let manualReview=false
 let scoreFilter='all',scoreVersion='current',reviewing=false,cardRequest=0
 const scoreLabels={all:'All',passed:'Passed',failed:'Failed',review:'Review',pending:'Pending'}
 const points=v=>v==null?'—':Number(v.toFixed(2)).toString()
@@ -116,7 +173,7 @@ function questionRow(q,index,j,archive){
      <p>${esc(a.reason)}</p>
      ${item?`<details><summary>Response and scoring guide</summary><div class="proof"><p>${esc(item.answer)}</p><b>Scoring guide</b><p>${esc(item.rubric)}</p>
      <b>Original scores</b><p>${Object.entries(item.rating.scores).map(([k,v])=>esc(j.criteria[k])+' '+points(v)).join(' · ')||'Independent check'}</p>
-     ${item.rating.flags.map(f=>esc(f.item)+' · '+esc(item.decisions[f.key]||'Pending review')).join('<br>')}</div></details>`:''}</div>`
+     ${item.rating.flags.map(f=>esc(f.item)+' · '+esc(item.decisions[f.key]||'Pending review')+(item.rating.pairs?.[f.key]?.selected?' · Chose '+esc(item.rating.pairs[f.key].selected):'')).join('<br>')}</div></details>`:''}</div>`
    }).join('')||'<small>Awaiting a grade</small>'}
   </div></details>`
 }
@@ -151,7 +208,7 @@ function renderCard(j){
  <div class="score-cols"><span>Question</span><span>Status</span><span>Score</span></div>
  <div class="score-list">${items.map(({q,i})=>questionRow(q,i,j,archived)).join('')||'<p class="muted score-empty">No matching questions</p>'}
  <details class="score-more"><summary>Scoring and run details</summary>
- <p>Each question counts once. A failed required check in any round fails the question. Critical findings need review. Passing requires completing all rounds.</p>
+ <p>Each question counts once. A failed required check in any round fails the question. High-priority subjective deductions need review. Objective criteria use scores directly. Passing requires completing all rounds.</p>
  <p>Question scores use the lowest graded round, weighted by applicable criteria. Separate checks have no points. The overall score uses the plan weights and lowest round. Provisional scores use graded criteria only.</p>
  ${!archived?`<p>Plan #${j.base} · ${esc(j.agentLabel)} · ${esc(j.skillLabel||j.skill)} · ${esc(j.digest.slice(0,10))}</p>
  ${j.independence?'<p>Independence · '+esc(j.independence.reason)+'</p>':''}
@@ -170,9 +227,10 @@ function paintEval(info,preserve=false){
  const more=same&&$('.score-more')?.open
  const focused=same&&document.activeElement?.closest('.score-question')?.dataset.pos
  evalInfo=info
- const title=reviewing?'Needs review':j.card.plan+' · '+j.count+' question'+(j.count===1?'':'s')
+ const title=reviewing?(manualReview||!j.items[0]?.comparable?'Review finding':'Which answer is better?'):j.card.plan+' · '+j.count+' question'+(j.count===1?'':'s')
  const [body,buttons]=reviewing?renderReview(j):renderCard(j)
  evaluation.innerHTML=`<div class="row spread eval-head"><h2>${esc(title)}</h2>${reviewing?eb('overview','All questions','plain'):eb('close','Close','plain')}</div><div class="eval-body ${reviewing?'':'score-body'}">${body}</div><div id="evalError" role="alert"></div><footer>${buttons}</footer>`
+ evaluation.classList.toggle('comparing',!!evaluation.querySelector('.ab-pair'))
  if(reviewing)return
  for(const pos of expanded){const el=$('.score-question[data-pos="'+pos+'"]');if(el)el.open=true}
  $('.score-more').open=!!more
@@ -204,7 +262,9 @@ evaluation.onclick=async e=>{
   version.dispatchEvent(new Event('change',{bubbles:true}));return
  }
  if(code==='overview'){reviewing=false;paintEval(evalInfo);return}
- if(code==='review'){reviewing=true;scoreVersion='current';paintEval(evalInfo);return}
+ if(code==='manual'||code==='blind'){manualReview=code==='manual';paintEval(evalInfo);return}
+ if(code==='pick')return selectAnswer(b)
+ if(code==='review'){manualReview=false;reviewing=true;scoreVersion='current';paintEval(evalInfo);return}
  if(code==='close')return evaluation.close()
  if(code==='preview'){try{await showProposal()}catch(err){evalError(err.message)}return}
  if(code==='download'){
@@ -214,12 +274,25 @@ evaluation.onclick=async e=>{
  if(code==='records'){evaluation.close();return act('page','run')}
  if(code==='cancel'&&!confirm('Stop this run? Used quota cannot be refunded. Incomplete runs receive no score.'))return
  const data={sid,cmd:code,job:selection}
+ if(code==='compare'||code==='save-choice'){
+  Object.assign(data,{seq:evalInfo.job.seq,cycle:+b.dataset.cycle,pos:+b.dataset.pos,key:b.dataset.key})
+  if(code==='compare'){
+   data.consent=true;b.textContent='Preparing answers…'
+  }else{
+   Object.assign(data,{cmd:'decide',choice:b.dataset.choice,remember:$('#ab-remember').checked,trait:$('#ab-trait').value.trim()})
+   if(data.remember&&!data.trait)return evalError('Enter a preference or turn off remembering.')
+  }
+ }
  if(['dismiss','confirm'].includes(code)){
   if(!confirm(code==='confirm'?'Confirm this critical issue and fail the run?':'Dismiss this false positive and remove its deduction?'))return
   Object.assign(data,{cmd:'decide',choice:code,seq:evalInfo.job.seq,cycle:+b.dataset.cycle,pos:+b.dataset.pos,key:b.dataset.key})
  }
  inFlight=true;b.disabled=true
- try{await receiveEval(await api('evaluation',data),true)}
+ try{
+  const result=await api('evaluation',data)
+  manualReview=false
+  await receiveEval(result,true)
+ }
  catch(err){evalError(err.message)}
- finally{inFlight=false;b.disabled=false;watchEvaluation()}
+ finally{inFlight=false;b.disabled=false;if(code==="compare")b.textContent="Compare A/B";watchEvaluation()}
 }

@@ -86,3 +86,20 @@
  .score-title{gap:4px}
  .score-sub{font-size:12px;gap:5px}
 }
+
+/* Blind comparisons */
+#evaluation.comparing{width:min(940px,96vw)}
+.ab-prompt,.memory-row p,.ab-pair p{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
+.ab-prompt{padding:12px 15px;background:#f6f7fb;border-radius:10px;max-height:22vh;overflow:auto}
+.ab-pair{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ab-pair article{border:1px solid var(--line);border-radius:14px;padding:17px;display:flex;flex-direction:column;gap:10px}
+.ab-pair h3,.ab-pair p{margin:0}
+.ab-pair p{flex:1}
+.ab-pair article:has([aria-pressed=true]){background:#f6f5ff;border-color:var(--blue)}
+.ab-pair button{color:var(--blue);justify-content:center}
+.ab-pair button[aria-pressed=true]{color:white;background:var(--blue)}
+#ab-decision label{display:flex;align-items:center;gap:6px;margin:10px 0}
+#ab-decision input{width:auto;margin:0}
+.memory-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.memory-row p{margin:6px 0}
+@media(max-width:680px){.ab-pair{grid-template-columns:1fr}#evaluation .eval-head h2{font-size:15px}#evaluation.comparing footer{padding:10px}#evaluation.comparing footer button{font-size:12px;padding:8px}}

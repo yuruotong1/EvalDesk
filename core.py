@@ -52,6 +52,8 @@ def validate(s):
     tree=list(nodes(s['groups']))
     node_ids=ids(tree)
     for group in s['groups']:check(group.get('priority','low') in ('high','low'),'Invalid category priority')
+    for item in tree+s['questions']:
+        check(item.get('judging','') in ('','subjective','objective'),'Invalid grading type.')
     for it in tree:
         text(it['name'],60)
         text(it.get('description',''),4000,True)
@@ -187,7 +189,7 @@ def change(req,who='Browser'):
                 arr.remove(item)
             elif action=='edit':
                 if kind=='group' and not req.get('parent'):item.setdefault('priority','low')
-                check(set(v)<=(set(item)-{'id','items'})|({'ruleIds'} if kind in ('group','metric','question') else set()),'Cannot edit IDs, entire subtrees or unknown fields')
+                check(set(v)<=(set(item)-{'id','items'})|({'ruleIds','judging'} if kind in ('group','metric','question') else set()),'Cannot edit IDs, entire subtrees or unknown fields')
                 item.update(v)
                 if kind in ('group','metric') and 'move' in req and req['move']!=req.get('parent',''):
                     check(req['move'] or kind=='group','Choose a parent category')

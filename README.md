@@ -40,7 +40,17 @@ The scorecard counts each question once across all rounds. Filter by status or e
 
 Only leaf criteria carry weight. The rubric must total 100 points and every weighted criterion needs a question. A criterion earns its weight multiplied by its mean rating divided by 100. Minimums, required checks and confirmed critical issues can block a pass even when the total is high enough. Criteria with “clarity” in the name use the configured clarity thresholds.
 
-High-priority deductions go to the reviewer for confirmation. Dismissing a false positive keeps the original rating in the report. An independent check looks for instructions tailored to the test. A confirmed violation caps the score at 59. Automated grades are estimates. EvalDesk does not publish your skills.
+High-priority subjective deductions go to the reviewer for confirmation. Dismissing a false positive keeps the original rating in the report. An independent check looks for instructions tailored to the test. A confirmed violation caps the score at 59. Automated grades are estimates. EvalDesk does not publish your skills.
+
+### Review writing preferences
+
+Edit a category or criterion in **Rubric** and choose **Grading type**. A child inherits the parent setting. A question can override its criteria or follow each one for mixed requests. Unspecified roots keep the existing subjective review behavior.
+
+- **Objective** uses the score and required checks directly, even in a high-priority category. It skips manual review and style preferences.
+- **Subjective** lets the grader consider personal preferences for the same plan, skill and criterion. Explicit requirements take precedence. Low-priority deductions are scored automatically.
+- For a high-priority text deduction, open **Review findings → Compare A/B**. This sends the prompt, response, criterion and scoring guide to the run's provider for an alternative. Model charges may apply. The pair is saved locally in random order. Select a response to preview the decision, then **Save choice**. Selecting the original removes that deduction. Selecting the rewrite confirms a critical issue and fails the round. **Review directly** keeps the previous controls available without calling a model.
+
+Edit the suggested preference or uncheck **Remember** before saving. **Rubric → Review preferences → Manage** shows votes, allows manual entries and can forget a preference. New runs take a snapshot of up to 24 preferences per criterion, including the eight most recent and then frequently chosen ones. Only matching subjective criteria receive these short notes and counts in the grading prompt. The answering model gets no preference history. Preferences stay separate from exported plans. Forgetting a preference leaves existing runs and their saved comparisons intact.
 
 ## Agents and editing
 
@@ -56,7 +66,7 @@ Use **Default model** in **Models** to select a model or installed agent once fo
 
 Open a plan and choose **Rubric → Optimize rubric** to review proposed changes to categories and weights. Existing IDs, question links and priority levels are preserved. Under **Questions → Generate questions**, choose the scoring area and count, then select drafts to add. These requests send skill text, scoring criteria, topic counts and recent scores to the selected provider.
 
-In **AI Studio**, select the plan. **Evaluate once** runs all configured rounds. **Optimize until passed** uses the same requirements and allows one to five rewrites. EvalDesk measures the original first and fully retests each candidate. Rewrites use aggregate results. Critical findings require your decision. When the plan passes and meets the target, review the diff before updating the original local SKILL.md. Originals are backed up under `skill-backups/`. Imported and managed skills support candidate download only. Scoring a copy never publishes it.
+In **AI Studio**, select the plan. **Evaluate once** runs all configured rounds. **Optimize until passed** uses the same requirements and allows one to five rewrites. EvalDesk measures the original first and fully retests each candidate. Rewrites use aggregate results. Critical subjective findings require your decision. When the plan passes and meets the target, review the diff before updating the original local SKILL.md. Originals are backed up under `skill-backups/`. Imported and managed skills support candidate download only. Scoring a copy never publishes it.
 
 If a grading or independence response is malformed, EvalDesk retries that request after one second and again after two seconds. The original answer and completed grades are preserved. After three invalid responses the run pauses. Call estimates exclude retries, which may incur provider charges.
 
