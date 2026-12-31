@@ -48,6 +48,8 @@ Open a plan and choose **Rubric → Optimize rubric** to review proposed changes
 
 In **AI Studio**, select the plan. **Evaluate once** runs all configured rounds. **Optimize until passed** uses the same requirements and allows one to five rewrites. EvalDesk measures the original first and fully retests each candidate. Rewrites use aggregate results. Critical findings require your decision. When the plan passes and meets the target, review the diff before updating the original local SKILL.md. Originals are backed up under `skill-backups/`. Imported and managed skills support candidate download only. Scoring a copy never publishes it.
 
+If a grading or independence response is malformed, EvalDesk retries that request after one second and again after two seconds. The original answer and completed grades are preserved. After three invalid responses the run pauses. Call estimates exclude retries, which may incur provider charges.
+
 ## MCP
 
 Open **MCP setup** and copy the single **Full access** configuration into a trusted local stdio client. Reconnect and use `EvoDesk` followed by a space and a request in a connected chat. The name helps the agent select the tools. It does not connect a web chat to your computer by itself.

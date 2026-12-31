@@ -85,9 +85,46 @@ class Evaluate(unittest.TestCase):
     def test_independent(self):
         self.score=100;self.ind='violation'
         self.assertEqual(self.start()['score'],59)
+    def test_retry_grading_keeps_answer(self):
+        self.score=100
+        good=ai.ask.side_effect
+        invalid=iter(['{"scores":', '{"scores":{}}'])
+        def flaky(prompt,stop,agent):
+            result=good(prompt,stop,agent)
+            return next(invalid,result) if '"scores"' in result else result
+        with patch.object(ai,'ask',side_effect=flaky),patch.object(ai,'RATING_RETRY_DELAYS',(0,0)):
+            j=self.start()
+        self.assertEqual((j['state'],j['answered'],j['done'],j['score']),('done',1,1,100))
+        self.assertEqual(len(self.prompts),5)
+        self.assertEqual(sum('sample response' in p for p in self.prompts),3)
+        self.assertEqual(len(core.get('s')['data']['runs']),1)
+
+    def test_stop_during_retry(self):
+        import threading
+        stop=threading.Event()
+        def pause(delay):
+            stop.set()
+            return True
+        with patch.object(ai,'ask',return_value='bad') as ask,patch.object(stop,'wait',side_effect=pause):
+            with self.assertRaises(ai.Paused):ai.structured('check',stop,'codex',lambda obj:None)
+            ask.assert_called_once()
+
+    def test_no_regrade_on_uncertainty_or_provider_failure(self):
+        import threading
+        question=core.get('s')['data']['questions'][0]
+        for value,reason in [('{"uncertain":true}','Insufficient grading evidence'),(ValueError('HTTP 401'),'HTTP 401')]:
+            with patch.object(ai,'ask',side_effect=[value]) as ask:
+                with self.assertRaisesRegex(ValueError,reason):
+                    ai.grade(question,'answer',{'x':{}},{'policy':''},threading.Event(),'codex')
+                ask.assert_called_once()
+
     def test_incomplete(self):
         self.score=None
-        j=self.start()
+        with patch.object(ai,'RATING_RETRY_DELAYS',(0,0)):
+            j=self.start()
+        self.assertIn('after 3 attempts',j['error'])
+        self.assertEqual((j['answered'],j['done']),(1,0))
+        self.assertEqual(len(self.prompts),5)
         self.assertEqual(j['state'],'paused')
         self.assertEqual(core.get('s')['data']['runs'],[])
     def test_agent_attribution(self):

@@ -1,4 +1,8 @@
-EvalDesk is a local workspace for evaluating AI skills. Build a scoring tree, generate questions, and compare changes across runs. AI Studio can run one evaluation or optimize a linked skill toward your target score.
+### Automatic retries for evaluation responses
+
+EvalDesk now retries malformed grading and independence responses after one second and again after two seconds. It keeps the original answer and completed scores. If all three attempts fail, the run pauses with progress saved.
+
+A valid finding of insufficient evidence or a provider error still pauses the run immediately. Retries may consume additional model credits and are excluded from the estimate shown in AI Studio.
 
 ### Choose your download
 

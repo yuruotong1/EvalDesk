@@ -1,4 +1,4 @@
-EvalDesk 1.9.0
+EvalDesk 1.9.1
 
 Extract the entire archive to a folder you own.
 On Windows, launch EvalDesk.exe. On macOS, open EvalDesk in Finder.

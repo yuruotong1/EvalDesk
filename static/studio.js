@@ -112,7 +112,7 @@ function studioPage(){
  ${task(false,'Evaluate once','Run the full plan and see the scores and reasons for deductions. The skill stays unchanged.','Evaluate once')}
  ${task(true,'Optimize until passed','Test the original first. Improve a copy and retest until it meets all plan requirements or reaches the rewrite limit. Review the changes before applying.','Optimize skill')}
  </div>
- <div class="studio-note">${ic('shield')}<span>Critical findings require your review. Starting a run sends skill text, questions, responses and grading criteria to the selected provider and may use paid quota.</span></div></div>`
+ <div class="studio-note">${ic('shield')}<span>Critical findings require your review. Starting a run sends skill text, questions, responses and grading criteria to the selected provider and may use paid quota. Call estimates exclude up to two automatic retries per malformed grading or independence response.</span></div></div>`
 }
 async function startStudio(optimize){
  if(inFlight||activeEval||!currentModel()||!planInfo||!boundSkill())return
