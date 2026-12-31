@@ -1,3 +1,4 @@
+import studio,providers
 import skill_chat
 import catalog
 import assessment
@@ -9,10 +10,11 @@ PORT=int(os.environ.get('EVALDESK_PORT',18767))
 ADDR=f'127.0.0.1:{PORT}'
 ORIGIN='http://'+ADDR
 def config():
-    server=dict(command=sys.executable,args=['-B',str(BASE/'bridge.py'),'--full'],
+    args=['--mcp','--full'] if getattr(sys,'frozen',False) else ['-B',str(BASE/'bridge.py'),'--full']
+    server=dict(command=sys.executable,args=args,
                 env=dict(EVALDESK_HOME=str(DB.resolve().parent),EVALDESK_PORT=str(PORT)))
     return {'mcpServers':{'evodesk':server}}
-static={'/catalog.js':('catalog.js','text/javascript'),'/catalog.css':('catalog.css','text/css'),'/evaluate.js':('evaluate.js','text/javascript'),'/evaluate.css':('evaluate.css','text/css'),'/structure.js':('structure.js','text/javascript'),'/structure.css':('structure.css','text/css'),'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/article':('article.html','text/html')}
+static={'/studio.js':('studio.js','text/javascript'),'/studio.css':('studio.css','text/css'),'/catalog.js':('catalog.js','text/javascript'),'/catalog.css':('catalog.css','text/css'),'/evaluate.js':('evaluate.js','text/javascript'),'/evaluate.css':('evaluate.css','text/css'),'/structure.js':('structure.js','text/javascript'),'/structure.css':('structure.css','text/css'),'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/article':('article.html','text/html')}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def reply(self,data,code=200,mime='application/json'):
@@ -29,9 +31,13 @@ class Handler(BaseHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length',0));check(0<n<=catalog.MAX,'File size limit  16 MB')
                 return self.reply(catalog.store(self.rfile.read(n),params['type'][0]))
             if self.command=='POST':
-                check(p in ('/api/change','/api/evaluation','/api/library','/api/skill-chat') and self.headers.get('Content-Type')=='application/json' and self.headers.get('X-EvalDesk')=='1' and self.headers.get('Origin')==ORIGIN,'Invalid request origin')
+                check(p in ('/api/studio','/api/change','/api/mcp/change','/api/evaluation','/api/library','/api/skill-chat') and self.headers.get('Content-Type')=='application/json' and self.headers.get('X-EvalDesk')=='1' and self.headers.get('Origin')==ORIGIN,'Invalid request origin')
                 n=int(self.headers.get('Content-Length',0));check(0<n<=6000000,'Invalid request size')
                 data=json.loads(self.rfile.read(n))
+                if p=='/api/studio':return self.reply(studio.action(data))
+                if p=='/api/mcp/change':
+                    check(data.pop('workspace',None)==str(DB.resolve()),'Different workspace. Copy the current MCP config.')
+                    return self.reply(change(data,'MCP'))
                 if p=='/api/evaluation' and 'workspace' in data:
                     check(data.pop('workspace')==str(DB.resolve()),'Different workspace. Copy the current MCP config.')
                     if data['cmd']=='status':
@@ -41,6 +47,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(assessment.action(data) if p=='/api/evaluation' else change(data))
             if p in static:
                 file,mime=static[p];return self.reply((BASE/'static'/file).read_bytes(),mime=mime)
+            if p=='/api/agents':return self.reply(assessment.ai.available())
+            if p=='/api/models':return self.reply(providers.public())
             if p=='/api/health':return self.reply({'service':'evaldesk-community-1'})
             if p=='/api/evaluation':return self.reply(assessment.status(params['id'][0],params.get('job',[''])[0],params.get('detail',[''])[0]=='1'))
             if p=='/api/skill':
@@ -68,5 +76,6 @@ def main():
         raise
     if '--open' in sys.argv:threading.Timer(.25,webbrowser.open,args=(ORIGIN,)).start()
     assessment.install()
-    print('EvalDesk · '+ORIGIN,flush=True);server.serve_forever()
+    print('EvalDesk - '+ORIGIN+'   Press Ctrl+C to stop.',flush=True)
+    with server:server.serve_forever()
 if __name__=='__main__':main()

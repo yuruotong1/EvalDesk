@@ -1,5 +1,5 @@
 """EvalDesk stdio MCP. Uses only the Python standard library."""
-import sys,json
+import sys,json,sqlite3
 from core import init,overview,history,get,change,js,check,look
 FULL='--full' in sys.argv and '--library' not in sys.argv
 WRITE=FULL or '--write' in sys.argv
@@ -31,7 +31,7 @@ if LIBRARY or FULL:
 if FULL:
     tools.extend([
         tool('evaluation_status','Check a plan before starting. Returns revision, plan.digest, agents, rounds, count and errors, or an active job. Pass job ID for progress or final scores. Review critical findings in the app.',{**sid,'job':STR},['sid']),
-        tool('start_evaluation','Run the bound skill in the open EvalDesk app. Use revision and digest from evaluation_status. Set consent only when the user authorized sending skill, questions, responses and grading data to the selected agent provider. May consume quota. Returns job.id.',{**rev,'agent':choice('codex claude workbuddy'),'digest':STR,'consent':{'type':'boolean'}},['sid','revision','agent','digest','consent'],True),
+        tool('start_evaluation','Run the bound skill in the open EvalDesk app. Use revision, digest and the selected agent ID from evaluation_status. Set consent only when the user authorized sending skill, questions, responses and grading data to the selected agent provider. May consume quota. Returns job.id.',{**rev,'agent':STR,'digest':STR,'consent':{'type':'boolean'}},['sid','revision','agent','digest','consent'],True),
         tool('control_evaluation','Pause, resume with the same agent or cancel a paused run. Resume may consume quota. Resume and cancel require confirm=true.',{**sid,'job':STR,'action':choice('pause resume cancel'),'confirm':{'type':'boolean'}},['sid','job','action'],True)])
     for entry in tools:
         if entry['name'] in ('start_evaluation','control_evaluation'):
@@ -48,9 +48,7 @@ INSTRUCTIONS=(
 
 def evaluation(name,args):
     # Keep worker threads and pause events in the long-lived web process.
-    from http.client import HTTPConnection,HTTPException
-    from desk import PORT,ORIGIN,DB
-    data=dict(args,workspace=str(DB.resolve()))
+    data=dict(args)
     if name=='start_evaluation':
         check(data['consent'] is True,'Confirm the agent and data scope first')
         data['cmd']='start'
@@ -58,22 +56,43 @@ def evaluation(name,args):
         data['cmd']=data.pop('action')
         check(data['cmd']=='pause' or data.get('confirm') is True,'Set confirm=true')
     else:data['cmd']='status'
+    payload=post_local('/api/evaluation',data)
+    if 'job' in payload:
+        # Critical decisions and answer keys stay in the review screen.
+        job=payload['job']
+        job.pop('items',None)
+        job.pop('criteria',None)
+    return payload
+
+def post_local(path,data):
+    from http.client import HTTPConnection,HTTPException
+    from desk import PORT,ORIGIN,DB
     conn=HTTPConnection('127.0.0.1',PORT,timeout=12)
     try:
-        conn.request('POST','/api/evaluation',body=js(data).encode(),headers={
+        body=js(dict(data,workspace=str(DB.resolve()))).encode()
+        conn.request('POST',path,body=body,headers={
             'X-EvalDesk':'1','Content-Type':'application/json','Origin':ORIGIN})
         response=conn.getresponse()
         payload=json.loads(response.read())
         check(response.status==200,payload.get('error','Check your EvalDesk workspace'))
-        if 'job' in payload:
-            # Critical decisions and answer keys stay in the review screen.
-            job=payload['job']
-            job.pop('items',None)
-            job.pop('criteria',None)
         return payload
     except (OSError,HTTPException,json.JSONDecodeError):
-        raise ValueError('Open EvalDesk on '+ORIGIN+' and check evaluation_status before retrying.') from None
+        hint='check evaluation_status' if path=='/api/evaluation' else 'refresh the plan and check its history'
+        raise ValueError('Open EvalDesk on '+ORIGIN+' and '+hint+' before retrying.') from None
     finally:conn.close()
+
+def read_only_error(error):
+    code=getattr(error,'sqlite_errorcode',0) or 0
+    return code & 255 == 8 or 'readonly database' in str(error).lower()
+
+def save_change(args):
+    # A client may read the database but lack permission to create its SQLite
+    # journal. Retry only a rejected local write, never an uncertain HTTP result.
+    try:
+        return change(args,'MCP')
+    except sqlite3.OperationalError as exc:
+        if not WRITE or not read_only_error(exc):raise
+    return post_local('/api/mcp/change',args)
 
 def call(name,args):
     spec=next((t for t in tools if t['name']==name),None)
@@ -106,9 +125,13 @@ def call(name,args):
     elif name=='save_item':check(args['action']!='add' or args['kind'] not in ['settings','suite'],'Use create_suite to create a plan')
     elif name=='save_snapshot':args.update(action='freeze',value={'name':args['name']})
     elif name=='restore_revision':args['action']='restore'
-    return change(args,'MCP')
+    return save_change(args)
 def run():
-    if not LIBRARY:init()
+    if not LIBRARY:
+        try:init()
+        except sqlite3.OperationalError as exc:
+            if not WRITE or not read_only_error(exc):raise
+            overview()  # Only proceed if an initialized workspace is readable.
     ready=False
     for line in sys.stdin.buffer:
         out={'jsonrpc':'2.0','id':None}
@@ -122,7 +145,7 @@ def run():
                 ready=True
                 result=dict(protocolVersion=ver if ver in ('2024-11-05','2025-03-26','2025-06-18','2025-11-25') else '2025-06-18',capabilities={'tools':{'listChanged':False}},serverInfo={'name':'evaldesk','version':'1.0.0'})
                 if FULL:
-                    result.update(serverInfo=dict(name='evodesk',version='1.1.0'),instructions=INSTRUCTIONS)
+                    result.update(serverInfo=dict(name='evodesk',version='1.1.1'),instructions=INSTRUCTIONS)
             elif method=='ping':result={}
             elif not ready:raise ValueError('Initialize first')
             elif method=='tools/list':result={'tools':tools}

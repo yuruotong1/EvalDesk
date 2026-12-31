@@ -1,0 +1,11 @@
+EvalDesk 1.9.0
+
+Extract the entire archive to a folder you own.
+On Windows, launch EvalDesk.exe. On macOS, open EvalDesk in Finder.
+On Linux, run ./EvalDesk from the extracted folder.
+The program opens your browser at http://127.0.0.1:18767/
+Keep the terminal open while working. Press Ctrl+C to stop the service.
+
+These builds do not include a verified publisher signature or Apple notarization.
+If your device blocks the executable, use the Python source setup in README.md.
+Your model credentials and evaluations stay outside this folder.

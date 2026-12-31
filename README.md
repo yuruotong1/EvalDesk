@@ -4,7 +4,11 @@ EvalDesk is a local workspace for testing changes to AI skills. Build a weighted
 
 ![EvalDesk rubric with categories, linked questions and scores](docs/rubric.png)
 
-## Try it
+## Download
+
+Choose a [portable release](https://github.com/yuruotong1/EvalDesk/releases/latest) for macOS (Apple silicon or Intel), Windows x64 or Linux x64. Extract the archive and launch **EvalDesk** on macOS, **EvalDesk.exe** on Windows or `./EvalDesk` on Linux. Python is bundled. The builds have no verified publisher signature or Apple notarization.
+
+## Run from source
 
 Use Python 3.9 or later. The web app and its local SQLite store use the Python standard library.
 
@@ -19,7 +23,7 @@ Open [127.0.0.1:18767](http://127.0.0.1:18767) if the browser does not launch. P
 1. Open **Review short notices**. Expand **Accuracy** and click a criterion to see its questions.
 2. Open **Skills** and import [the example skill](examples/notice-review/SKILL.md). You can also choose a local skill. A standalone skill gets its own folder.
 3. Return to the sample plan and click **Link skill**. Save a snapshot before making changes.
-4. Use **Record score** for a manual run, or **Start evaluation** to choose an installed agent. Check the scope and estimated usage before starting.
+4. Use **Record score** for a manual run, or **AI Studio** to choose an installed agent. Check the scope and estimated usage before starting.
 5. In **Runs**, inspect individual ratings and compare the lowest round across revisions. The [workflow guide](static/article.html) explains how to build a regression set.
 
 ## How scores work
@@ -33,6 +37,16 @@ High-priority deductions go to the reviewer for confirmation. Dismissing a false
 The app can invoke Codex, Claude Code or CodeBuddy via a locally installed and authenticated CLI. Compatibility depends on the installed CLI version. Claude and CodeBuddy support is experimental. The runner evaluates the text of SKILL.md. It does not run the skill’s bundled scripts or verify a full document rendering.
 
 **Edit in chat** can link a skill to an existing conversation. Local Codex navigation uses macOS. ChatGPT and Claude links open in a browser. WorkBuddy supports copying instructions. Opening a chat does not send messages or upload files.
+
+## AI Studio
+
+Add an OpenAI-compatible Chat Completions endpoint in **Models**. Enter its base URL and optional API key. Click **Fetch models** to load the provider catalog, filter by name and select several models at once. The bulk checkbox applies to the current filter. **Save** updates the list shared by AI Studio and evaluation runs. Use **Edit model IDs manually** if the provider has no compatible model list. Catalog entries may need additional permissions or a different API. Use HTTPS or a loopback HTTP server. **Test connection** sends a short message. Keys stay in a private, unencrypted `model-profiles.json` file in the local data directory. Exclude this file from backups you share.
+
+Use **Default model** in **Models** to select a model or installed agent once for all plans in this browser.
+
+Open a plan and choose **Rubric → Optimize rubric** to review proposed changes to categories and weights. Existing IDs, question links and priority levels are preserved. Under **Questions → Generate questions**, choose the scoring area and count, then select drafts to add. These requests send skill text, scoring criteria, topic counts and recent scores to the selected provider.
+
+In **AI Studio**, select the plan. **Evaluate once** runs all configured rounds. **Optimize until passed** uses the same requirements and allows one to five rewrites. EvalDesk measures the original first and fully retests each candidate. Rewrites use aggregate results. Critical findings require your decision. When the plan passes and meets the target, review the diff before updating the original local SKILL.md. Originals are backed up under `skill-backups/`. Imported and managed skills support candidate download only. Scoring a copy never publishes it.
 
 ## MCP
 
@@ -51,8 +65,8 @@ Keep the web service running for evaluation commands. Link a skill first, then u
 ## Privacy and storage
 
 - Bind only to the local loopback interface. The app has no multi-user authentication. Never expose the port publicly.
-- The library discovers skill files in local agent folders and projects under `~/Documents/Codex`. The chat picker reads recent titles and IDs from the local Codex index. Links, imported skills, snapshots, and results belong to your local installation.
-- The default storage directory is `~/Library/Application Support/EvalDeskCommunity`. Set `EVALDESK_HOME` to use a different directory and `EVALDESK_PORT` to choose another port. Keep the data folder outside the repository.
+- The library discovers skill files in local agent folders and projects under `~/Documents/{ChatGPT,Codex,Claude,WorkBuddy,CodeBuddy}`. Save a project skill as `skills/<name>/SKILL.md`. Return to Skills or click Refresh to rescan local files. Cloud-only skills must be exported and imported. The chat picker reads recent titles and IDs from the local Codex index. Links, imported skills, snapshots, and results belong to your local installation.
+- New installs store data in `~/Library/Application Support/EvalDeskCommunity` on macOS, `%LOCALAPPDATA%\EvalDeskCommunity` on Windows and `$XDG_DATA_HOME/evaldesk-community` (default `~/.local/share/evaldesk-community`) on Linux. Existing databases keep their original location. Set `EVALDESK_HOME` to use a different directory and `EVALDESK_PORT` to choose another port. Keep the data folder outside the repository.
 - Automated evaluation sends the skill text, prompts, responses and scoring information to the selected provider across separate calls. This may consume paid quota. Review all content, CLI permissions, exports and MCP clients before using sensitive data. Use only trusted skills and an isolated environment.
 - Stop the server before backing up the data directory. A plan export includes its questions, rubrics and result summaries. Per-question run data stays in the local database.
 

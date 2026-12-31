@@ -26,7 +26,7 @@ const branches=()=>walk(S.groups).filter(n=>n.items)
 function groupOptions(arr,prefix=''){
  return arr.filter(n=>n.items).flatMap(n=>[[n.id,prefix+n.name],...groupOptions(n.items,prefix+n.name+' / ')])
 }
-let skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page=new URLSearchParams(location.search).get('view')==='mcp'?'mcp':'tree',logs=[],cfg,formFn,stale=false
+let skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page=({catalog:'catalog',mcp:'mcp',studio:'studio',models:'models'})[new URLSearchParams(location.search).get('view')]||'tree',logs=[],cfg,formFn,stale=false
 let query={},closed=new Set(),qpage=0,openQ=false,gen=0,toastTimer
 const modal=$('#modal')
 async function api(path,obj){
@@ -35,9 +35,11 @@ async function api(path,obj){
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3400)}
 async function load(){
- const seq=++gen,[ls,available]=await Promise.all([api('list'),api('library')]);if(seq!==gen)return;list=ls;setLibrary(available)
+ const seq=++gen,[ls,available,profiles]=await Promise.all([api('list'),api('library'),api('agents')]);if(seq!==gen)return;list=ls;runners=profiles;models=profiles.filter(x=>x.url);setLibrary(available)
+ studioModel=localStorage.studioModel??(models[0]?.id||runners.find(x=>x.installed)?.id||'')
+ if(!currentModel())studioModel=''
  if(!list.some(s=>!s.removed&&s.id===sid))sid=list.find(s=>!s.removed)?.id||''
- if(sid){localStorage.lastSuite=sid;let [r,h,info]=await Promise.all([api('suite?id='+encodeURIComponent(sid)),api('history?id='+encodeURIComponent(sid)),api('evaluation?id='+encodeURIComponent(sid))]);if(seq!==gen)return;activeEval=info.job;S=r.data;rev=r.revision;tag=r.tag;logs=h}else S=null
+ if(sid){localStorage.lastSuite=sid;let [r,h,info]=await Promise.all([api('suite?id='+encodeURIComponent(sid)),api('history?id='+encodeURIComponent(sid)),api('evaluation?id='+encodeURIComponent(sid))]);if(seq!==gen)return;activeEval=info.job;planInfo=info.plan;S=r.data;rev=r.revision;tag=r.tag;logs=h}else S=null
  if(!cfg)cfg=await api('config')
  if(seq!==gen)return
  stale=false;render();watchEvaluation()
@@ -54,21 +56,21 @@ function render(){
  const nav=(p,k,t)=>`<button class="nav ${page===p?'selected':''}" data-act="page" data-id="${p}">${ic(k)}${t}</button>`
  $('#side').innerHTML=`<div class="brand"><span class="logo">${ic('logo')}</span>EvalDesk<span class="fill"></span>${btn('menu','Close','close','icon mob')}</div>
  <div class="section row spread">Evaluation plans ${btn('add-suite','New plan','plus','icon')}</div>
- ${list.filter(v=>!v.removed).map(v=>`<button class="nav ${v.id===sid&&!['mcp','bin','catalog'].includes(page)?'selected':''}" data-act="suite" data-id="${esc(v.id)}">${ic(v.id==='generate'?'layers':'doc')}<span class="el">${esc(v.name)}</span><small>${v.questions}</small></button>`).join('')}
+ ${list.filter(v=>!v.removed).map(v=>`<button class="nav ${v.id===sid&&!['mcp','bin','catalog','models','studio'].includes(page)?'selected':''}" data-act="suite" data-id="${esc(v.id)}">${ic(v.id==='generate'?'layers':'doc')}<span class="el">${esc(v.name)}</span><small>${v.questions}</small></button>`).join('')}
  <button class="nav" data-act="import">${ic('up')}Import plan</button>
  <div class="divider"></div><div class="section">Workspace</div>
- ${nav('catalog','layers','Skills')}${nav('bin','trash','Trash')}${nav('mcp','mcp','MCP setup')}
+ ${nav('studio','target','AI Studio')}${nav('models','settings','Models')}${nav('catalog','layers','Skills')}${nav('bin','trash','Trash')}${nav('mcp','mcp','MCP setup')}
  <a class="nav" href="/article" target="_blank" rel="noopener">${ic('book')}Workflow guide<span class="fill"></span>${ic('arrow')}</a>
- <div class="foot"><span class="dot"></span>Local workspace<div class="sm">EvalDesk &nbsp; 1.7</div></div>`
- const project=S&&!['mcp','bin','catalog'].includes(page)
- $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):page==='mcp'?'':btn('add-suite','New plan','plus','primary')}</div>`
+ <div class="foot"><span class="dot"></span>Local workspace<div class="sm">EvalDesk &nbsp; 1.9</div></div>`
+ const project=S&&!['mcp','bin','catalog','models','studio'].includes(page)
+ $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='studio'?'AI Studio':page==='models'?'Models':page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):page==='models'?btn('studio-model','Add model','plus','primary'):page==='mcp'||page==='studio'&&S?'':btn('add-suite','New plan','plus','primary')}</div>`
  let main=''
  if(project){
   const tabs=[['tree','Rubric','tree'],['question','Questions','book',S.questions.length],['run','Runs','run',S.runs.length],['log','History','time']]
-  main=`<div class="lead"><div><div class="row"><h1 class="wrap">${esc(S.name)}</h1>${pill(tag||'Draft',tag?'green':'amber')}${btn('edit-suite','Edit plan','edit','icon')}</div><div class="muted">${bindingButton()} Version #${rev} · ${S.questions.length} questions · ${new Set(S.questions.map(q=>q.topic)).size} topics</div></div><div>${page==='tree'?'':page==='question'?btn('add-question','Add question','plus','primary'):page==='run'?btn('add-run','Record score','plus','primary'):btn('delete-suite','Delete plan','trash','danger')}</div></div>
+  main=`<div class="lead"><div><div class="row"><h1 class="wrap">${esc(S.name)}</h1>${pill(tag||'Draft',tag?'green':'amber')}${btn('edit-suite','Edit plan','edit','icon')}</div><div class="muted">${bindingButton()} Version #${rev} · ${S.questions.length} questions · ${new Set(S.questions.map(q=>q.topic)).size} topics</div></div><div class="plan-actions">${page==='tree'?btn('studio-rubric','Optimize rubric','layers'):page==='question'?btn('studio-draft','Generate questions','layers')+btn('add-question','Add question','plus','primary'):page==='run'?btn('add-run','Record score','plus','primary'):btn('delete-suite','Delete plan','trash','danger')}</div></div>
  <div class="tabs">${tabs.map(([k,t,z,n])=>`<button class="tab ${page===k?'selected':''}" data-act="page" data-id="${k}">${ic(z)}${t}${n!=null?'<span class="counter">'+n+'</span>':''}</button>`).join('')}</div>`
  }
- $('#content').innerHTML='<div id="stale" hidden class="stale note warn">Local data changed. Refresh before continuing. '+btn('refresh','Refresh')+'</div>'+main+(page==='catalog'?libraryPage():page==='mcp'?connectPage():page==='bin'?trashPage():!S?empty('No plans yet','Create a plan above or import one from the sidebar. JSON.'):page==='tree'?tree():page==='question'?questions():page==='run'?records():logPage())
+ $('#content').innerHTML='<div id="stale" hidden class="stale note warn">Local data changed. Refresh before continuing. '+btn('refresh','Refresh')+'</div>'+main+(page==='studio'?studioPage():page==='models'?modelPage():page==='catalog'?libraryPage():page==='mcp'?connectPage():page==='bin'?trashPage():!S?empty('No plans yet','Create a plan above or import one from the sidebar. JSON.'):page==='tree'?tree():page==='question'?questions():page==='run'?records():logPage())
  if(page==='question'&&S)rows()
  if(page==='catalog')fillLibrary()
 }
@@ -193,14 +195,15 @@ async function copy(v){
  try{await navigator.clipboard.writeText(v);toast('Copied')}catch{dialog('Copy manually','<textarea readonly rows="10">'+esc(v)+'</textarea>')}
 }
 async function act(a,id,p){
+ if(a.startsWith('studio-'))return studioAction(a,id)
  if(a.startsWith('skill-'))return libraryAction(a,id)
- if(a==='evaluate'){if(!id&&!activeEval&&!boundSkill())return edit('suite',sid);return showEvaluation(id)}
+ if(a==='evaluate'){if(!id&&!activeEval)return act('page','studio');return showEvaluation(id)}
  if(a==='cancel')return modal.close()
  if(a==='menu')return $('#side').classList.toggle('open')
  $('#side').classList.remove('open')
  if(a==='suite'||a==='page'){if(a==='suite'){sid=id;closed.clear()}if(page==='tree')treeScroll=window.scrollY;page=a==='suite'?'tree':id;query={};qpage=0;openQ=false;await load();scrollTo(0,page==='tree'&&a==='page'?treeScroll:0);return}
  if(a==='import')return $('#upload').click()
- if(a==='refresh')return load()
+ if(a==='refresh')return page==='catalog'?refreshLibrary(true):load()
  if(a.startsWith('tree-'))return treeAction(a.slice(5),id)
  if(a==='bind')return edit('suite',sid)
  if(a==='freeze')return edit('freeze')

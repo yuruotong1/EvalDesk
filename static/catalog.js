@@ -1,13 +1,45 @@
 'use strict'
-let libraryAgent='codex',libraryKey='',librarySearch='',libraryFile='SKILL.md',librarySeq=0,libraryReturn=false
+let libraryAgent='codex',libraryKey='',librarySearch=new URLSearchParams(location.search).get('q')?.slice(0,120)||'',libraryFile='SKILL.md',librarySeq=0,libraryReturn=false
 let libraryFolders={},libraryRev=0,openFolders=new Set()
 function setLibrary(data){
  skills=data.skills;libraryFolders=data.folders;libraryRev=data.revision
 }
+let scanning=false
+async function refreshLibrary(manual=false){
+ if(scanning||page!=='catalog'||modal.open)return
+ scanning=true
+ try{
+  const before=new Map(skills.filter(inAgent).map(s=>[s.name,s.digest]))
+  const view=libraryAgent
+  const seq=gen
+  if(manual)toast('Scanning local skills…')
+  const data=await api('library')
+  if(page!=='catalog'||view!==libraryAgent||seq!==gen||modal.open||data.revision<libraryRev)return
+  const current=data.skills.filter(inAgent)
+  const added=current.filter(s=>!before.has(s.name))
+  const changed=current.filter(s=>before.has(s.name)&&before.get(s.name)!==s.digest).length
+  const removed=before.size+added.length-current.length
+  const summary=[added.length&&added.length+' new',changed&&changed+' updated',removed&&removed+' removed'].filter(Boolean)
+  if(!manual&&!summary.length&&libraryRev===data.revision)return
+  setLibrary(data)
+  if(added.length&&!librarySearch){
+   for(const s of added)openFolders.add(s.folder)
+   if(manual){libraryKey=added[0].name;libraryFile='SKILL.md'}
+  }
+  render()
+  const info=summary.length?summary.join(', ')+(added.length===1?' · '+added[0].title:''):'No changes'
+  toast(current.length+' local skills · '+info+(librarySearch?' · Search filter active':''))
+ }finally{scanning=false}
+}
+function checkLibrary(){
+ if(!document.hidden&&page==='catalog'&&!document.querySelector('#findSkill:focus'))refreshLibrary().catch(err=>toast('Skill scan failed. '+err.message))
+}
+window.addEventListener('focus',checkLibrary)
+document.addEventListener('visibilitychange',checkLibrary)
 const inAgent=s=>!libraryAgent||s.agent===libraryAgent||s.agent==='shared'
 const folderEntries=()=>Object.entries(libraryFolders).sort((a,b)=>a[1].localeCompare(b[1],'en'))
 const groupName=s=>libraryFolders[s.folder]||s.title
-const searchText=s=>[s.title,s.name,s.description,s.keywords,groupName(s)].join(' ').toLowerCase()
+const searchText=s=>[s.title,s.name,s.description,s.keywords,s.source,groupName(s)].join(' ').toLowerCase()
 function libraryPage(){
  const agents=[['codex','GPT'],['workbuddy','WorkBuddy'],['claude','Claude'],['','All agents']]
  return `<div class="library-top row spread"><div class="row"><h1>Skills</h1>

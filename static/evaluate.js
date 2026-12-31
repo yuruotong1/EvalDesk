@@ -13,13 +13,13 @@ function bindingSelect(name){
 }
 function evalLabel(){
  const j=activeEval
- if(!j)return boundSkill()?'Start evaluation':'Link skill'
+ if(!j)return 'AI Studio'
  if(j.state==='review')return 'Needs review '+j.pending
  if(j.state==='paused')return 'Resume evaluation'
  return 'Running '+j.done+'/'+(j.count*j.rounds)
 }
 function updateEvalButton(){
- const b=$('#head [data-act=evaluate]')
+ const b=$('#head [data-act=evaluate]')||$('.studio [data-act=evaluate]')
  if(b){b.innerHTML=ic('play')+esc(evalLabel());b.title=evalLabel();b.setAttribute('aria-label',evalLabel())}
 }
 function endpoint(job='',detail=false){
@@ -62,49 +62,16 @@ async function showEvaluation(id=''){
  if(scope!==sid)return
  selection=info.job?.id||''
  if(!id){activeEval=info.job;updateEvalButton();watchEvaluation()}
+ if(!info.job)return load()
  paintEval(info)
  evaluation.showModal()
-}
-function agentChoice(){
- try{return localStorage.getItem('evaldesk.agent.'+sid)||'codex'}catch{return 'codex'}
-}
-function setupAgent(agents){
- const select=$('#evalAgent'),start=$('[data-eval=start]')
- const update=()=>{
-  const agent=agents.find(a=>a.id===select.value)
-  const hint=$('#agentHint')
-  hint.className=agent?.installed?'muted':'eval-alert'
-  hint.textContent=agent?.installed?'Uses your local '+agent.client+' account.':'Install '+agent.client+'('+agent.command+')and sign in, then reopen this dialog.'
-  if(start)start.disabled=!agent?.installed
- }
- select.onchange=()=>{
-  try{localStorage.setItem('evaldesk.agent.'+sid,select.value)}catch{}
-  update()
- }
- update()
-}
-function renderIntro(p,revision){
- const high=S.groups.filter(g=>g.priority==='high')
- const total=p.rounds*p.count
- const errors=revision===rev?p.errors:['This plan has changed. Refresh and try again.']
- return [`<div class="eval-lead">${esc(S.name)} <small>Plan #${revision}</small></div>
- <div class="eval-stats"><div><b>${p.count}</b>questions / round</div><div><b>${p.rounds}</b>Independent rounds</div><div><b>${S.settings.threshold}</b>Pass mark</div></div>
- <div class="eval-line">Skill <b class="wrap">${esc(boundSkill()?.title||S.skill||'Not linked')+' · '+esc(p.digest?.slice(0,10)||'')}</b></div>
- <label for="evalAgent">Evaluator</label>
- <select id="evalAgent">${opts(p.agents.map(a=>[a.id,a.label+(a.installed?'':' · CLI unavailable')]),agentChoice())}</select>
- <small id="agentHint" aria-live="polite"></small>
- <div class="eval-line">High priority · Manual review <b class="wrap">${esc(high.map(g=>g.name).join(',')||'None')}</b></div>
- <p class="muted">AI answers, grades and checks independence. Review only high priority issues. The lowest round score counts. ${p.separate?p.separate+' questions checked separately.':''}</p>
- ${errors.length?'<div class="eval-alert">'+errors.map(esc).join('<br>')+'</div>':`<div class="note">About ${total*2+1} model calls will use your account quota. The selected agent will receive skill instructions, questions, responses and grading criteria. Criteria are withheld during answering. Verify that you can share these materials.</div>
- <small>Checks SKILL.md and text output. Verify dependencies separately. Word questions check document structure. Scripts and release checks do not run.</small>`}`,
- eb('close','Cancel')+(errors.length?'':eb('start','Run evaluation','primary'))]
 }
 function renderProgress(j){
  const total=j.rounds*j.count
  const paused=j.state==='paused'
  return [`<div class="eval-lead">${esc(j.name)}</div>
  <div class="row spread"><b>${esc(j.stage)}</b><strong class="shade">${j.done} / ${total}</strong></div>
- <progress value="${j.done}" max="${total}"></progress>
+ ${optStats(j.optimization)}<progress value="${j.done}" max="${total}"></progress>
  <p class="muted">Answered ${j.answered} questions, graded ${j.done} questions. Plan #${j.base} · ${esc(j.agentLabel)} · ${esc(j.skillLabel||j.skill)} · ${esc(j.digest.slice(0,10))}</p>
  ${j.error?'<div class="eval-alert">'+esc(j.error)+'</div>':''}
  <p>${paused?'Progress saved. Resume at the unfinished call.':'Keep the local server running after closing this dialog.'}</p>`,
@@ -130,17 +97,16 @@ function renderReport(j){
  ${j.results.map(r=>`<div class="eval-round"><div class="row spread"><b>Round ${r.cycle}</b><b>${r.score} pts</b></div>
  ${r.parts.map(m=>`<div class="eval-line">${esc(m.name)} <span>${m.points} / ${m.weight}</span></div>`).join('')}
  ${r.blocks.length?'<p class="red">'+r.blocks.map(esc).join(',')+'</p>':''}</div>`).join('')}
- <h3>Question details</h3>${(j.items||[]).map(a=>`<details><summary>Round ${a.cycle} · ${esc(a.qid)} ${esc(a.prompt.slice(0,24))}</summary>
+ ${optStats(j.optimization)}<h3>Question details</h3>${(j.items||[]).map(a=>`<details><summary>Round ${a.cycle} · ${esc(a.qid)} ${esc(a.prompt.slice(0,24))}</summary>
  ${evidence(a)}<p>Original scores ${Object.entries(a.rating.scores).map(([k,v])=>esc(j.criteria[k])+' '+esc(v)).join(' · ')||(a.rating.ok?'Separate check passed':'Separate check failed')}</p>${a.rating.flags.map(f=>`<p>${esc(f.group)} · ${esc(f.item)} ${a.decisions[f.key]==='dismiss'?'Dismissed':'Confirmed'}</p>`).join('')}</details>`).join('')}`,
  eb('download','Export details')+eb('records','Runs','primary')]
 }
 function paintEval(info){
  evalInfo=info
  const j=info.job
- const title=!j?'Start evaluation':j.state==='done'?'Evaluation report':j.state==='review'?'Needs review':j.state==='paused'?'Evaluation paused':'Evaluation running'
- const [body,buttons]=!j?renderIntro(info.plan,info.revision):j.state==='done'?renderReport(j):j.state==='review'?renderReview(j):renderProgress(j)
+ const title=j.state==='done'?'Evaluation report':j.state==='review'?'Needs review':j.state==='paused'?'Evaluation paused':'Evaluation running'
+ const [body,buttons]=j.state==='done'?renderReport(j):j.state==='review'?renderReview(j):renderProgress(j)
  evaluation.innerHTML=`<div class="row spread eval-head"><h2>${title}</h2>${eb('close','Close','plain')}</div><div class="eval-body">${body}</div><div id="evalError" role="alert"></div><footer>${buttons}</footer>`
- if(!j)setupAgent(info.plan.agents)
  evaluation.scrollTop=0
 }
 function evalError(msg){if($('#evalError'))$('#evalError').textContent=msg}
@@ -150,11 +116,11 @@ evaluation.onclick=async e=>{
  if(!b||inFlight)return
  const code=b.dataset.eval
  if(code==='close')return evaluation.close()
+ if(code==='preview'){try{await showProposal()}catch(err){evalError(err.message)}return}
  if(code==='download')return download(evalInfo.job,'Evaluation details-'+selection)
  if(code==='records'){evaluation.close();return act('page','run')}
  if(code==='cancel'&&!confirm('Stop this run? Used quota cannot be refunded. Incomplete runs receive no score.'))return
  const data={sid,cmd:code,job:selection}
- if(code==='start')Object.assign(data,{agent:$('#evalAgent').value,consent:true,revision:evalInfo.revision,digest:evalInfo.plan.digest})
  if(['dismiss','confirm'].includes(code)){
   if(!confirm(code==='confirm'?'Confirm this critical issue and fail the run?':'Dismiss this false positive and remove its deduction?'))return
   Object.assign(data,{cmd:'decide',choice:code,seq:evalInfo.job.seq,cycle:+b.dataset.cycle,pos:+b.dataset.pos,key:b.dataset.key})
@@ -162,5 +128,5 @@ evaluation.onclick=async e=>{
  inFlight=true;b.disabled=true
  try{await receiveEval(await api('evaluation',data),true)}
  catch(err){evalError(err.message)}
- finally{inFlight=false;b.disabled=false;if($('#evalAgent'))setupAgent(evalInfo.plan.agents);watchEvaluation()}
+ finally{inFlight=false;b.disabled=false;watchEvaluation()}
 }

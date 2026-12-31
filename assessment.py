@@ -2,6 +2,7 @@
 from core import connect,check,uid,unpack,row,save,js,text,num,nodes
 import datetime,json,threading
 import model_runner as ai
+import studio,catalog
 
 def install():
     with connect(True) as db:
@@ -12,6 +13,7 @@ def install():
         db.execute("""CREATE TABLE IF NOT EXISTS attempts(
             job TEXT, cycle INTEGER, pos INTEGER, answer TEXT, rating TEXT, ref TEXT,
             PRIMARY KEY(job,cycle,pos))""")
+        db.execute("CREATE TABLE IF NOT EXISTS revisions(job TEXT PRIMARY KEY,original TEXT,candidate TEXT)")
         db.execute("UPDATE sessions SET status='paused' WHERE status IN ('running','stopping')")
         db.execute("CREATE INDEX IF NOT EXISTS active_sid ON sessions(sid,status)")
 
@@ -51,7 +53,7 @@ def find(db,sid,job):
 def progress(db,r):
     meta=json.loads(r['meta'])
     answered,done=db.execute("SELECT count(answer),count(rating) FROM attempts WHERE job=?",(r['id'],)).fetchone()
-    return dict(id=r['id'],agent=r['mode'],agentLabel=ai.AGENTS[r['mode']][0],base=r['base'],name=r['name'],state=r['status'],seq=r['seq'],
+    return dict(id=r['id'],agent=r['mode'],agentLabel=meta.get('providerLabel') or ai.label(r['mode']),base=r['base'],name=r['name'],state=r['status'],seq=r['seq'],
         started=r['started'],answered=answered,done=done,**meta)
 
 def attempts(db,r):
@@ -146,13 +148,24 @@ def finish(db,r,s):
         results.append(result)
     score=min(x['score'] for x in results)
     verdict='Failed' if any(x['blocks'] for x in results) else 'Passed'
+    opt=meta.get('optimization')
+    if opt:
+        opt['history'].append(dict(step=opt['step'],digest=meta['digest'],score=score,verdict=verdict,
+                                   rounds=[dict(parts=x['parts'],blocks=x['blocks']) for x in results]))
+        opt['eligible']=verdict=='Passed' and score>=opt['target']
+        if not opt['eligible'] and opt['step']<opt['limit']:
+            opt['rewrite']=True
+            update(db,r['id'],'running',optimization=opt,stage='Improving a private copy',pending=0)
+            return True
+    agent_label=meta.get('providerLabel') or ai.label(r['mode'])
+    if opt and opt['step']:agent_label+=' · Candidate '+str(opt['step'])
     for result in results:
         current['runs'].append(dict(id=uid(),name=r['name'],round=result['cycle'],score=result['score'],
-            note=ai.AGENTS[r['mode']][0]+' · '+verdict+' · Lowest round score  '+str(score)+' · Regression run',date=datetime.date.today().isoformat(),
+            note=agent_label+' · '+verdict+' · Lowest round score  '+str(score)+' · Regression run',date=datetime.date.today().isoformat(),
             version=meta.get('skillLabel',s['skill'])+' · '+meta['digest'][:10]+' · Plan #'+str(r['base']),
-            detail={'Agent':ai.AGENTS[r['mode']][0],'Skill':s['skill'],'Skill SHA256':meta['digest'],'runId':r['id'],'Round':result,'Independence':meta['independence']}))
+            detail={'Agent':agent_label,'Skill':s['skill'],'Skill SHA256':meta['digest'],'runId':r['id'],'Round':result,'Independence':meta['independence']}))
     save(db,current,'EvalDesk','Completed evaluation · '+r['name'])
-    update(db,r['id'],'done',stage='Complete',pending=0,results=results,score=score,verdict=verdict)
+    update(db,r['id'],'done',optimization=opt,stage='Complete',pending=0,results=results,score=score,verdict=verdict)
 
 def worker(sid,job,stop,body):
     try:
@@ -160,32 +173,19 @@ def worker(sid,job,stop,body):
             r=find(db,sid,job);s=unpack(row(db,sid,r['base']));meta=json.loads(r['meta'])
         agent=r['mode']
         _,lookup=definitions(s)
-        if not meta.get('independence'):
-            result=ai.independence(body,s,stop,agent)
-            check(result['status'] not in ('uncertain',),'Insufficient evidence for the independence check.'+result['reason'][:250])
-            with connect(True) as db:update(db,job,independence=result)
-        for cycle in range(1,s['settings']['rounds']+1):
-            for pos,q in enumerate(s['questions']):
+        while True:
+            opt=meta.get('optimization')
+            if opt and opt.get('rewrite'):
+                body=studio.rewrite(body,opt['history'][-1]['rounds'],stop,agent)
                 if stop.is_set():raise ai.Paused()
-                key=job,cycle,pos
-                with connect() as db:
-                    a=db.execute('SELECT * FROM attempts WHERE job=? AND cycle=? AND pos=?',key).fetchone()
-                if a and a['rating']:continue
-                title='Round %d · Question %d · '%(cycle,pos+1)
-                if not a:
-                    with connect(True) as db:update(db,job,stage=title+'Answering')
-                    answer=ai.respond(body,q,stop,agent)
-                    with connect(True) as db:db.execute('INSERT INTO attempts(job,cycle,pos,answer) VALUES (?,?,?,?)',(*key,answer))
-                else:answer=a['answer']
-                if stop.is_set():raise ai.Paused()
-                with connect(True) as db:update(db,job,stage=title+'Grading')
-                rating=ai.grade(q,answer,lookup,s['settings'],stop,agent)
-                rating['flags']=flags_for(s,q,rating)
                 with connect(True) as db:
-                    db.execute('UPDATE attempts SET rating=? WHERE job=? AND cycle=? AND pos=?',(js(rating),*key))
-        with connect(True) as db:
-            if stop.is_set():raise ai.Paused()
-            finish(db,find(db,sid,job),s)
+                    db.execute('UPDATE revisions SET candidate=? WHERE job=?',(body,job))
+                    db.execute('UPDATE attempts SET job=? WHERE job=?',(job+':'+str(opt['step']),job))
+                    opt.update(step=opt['step']+1,rewrite=False)
+                    meta.update(optimization=opt,digest=catalog.digest(body.encode()),independence=None,stage='Checking independence')
+                    update(db,job,**meta)
+            if not run_cycle(sid,job,stop,body,agent,s,lookup,meta):break
+            with connect() as db:meta=json.loads(find(db,sid,job)['meta'])
     except ai.Paused:
         with connect(True) as db:update(db,job,'paused',stage='Paused')
     except Exception as e:
@@ -194,6 +194,36 @@ def worker(sid,job,stop,body):
     finally:
         with lock:
             if events.get(job) is stop:events.pop(job,None)
+
+def run_cycle(sid,job,stop,body,agent,s,lookup,meta):
+
+    if stop.is_set():raise ai.Paused()
+    if not meta.get('independence'):
+        result=ai.independence(body,s,stop,agent)
+        check(result['status'] not in ('uncertain',),'Insufficient evidence for the independence check.'+result['reason'][:250])
+        with connect(True) as db:update(db,job,independence=result)
+    for cycle in range(1,s['settings']['rounds']+1):
+        for pos,q in enumerate(s['questions']):
+            if stop.is_set():raise ai.Paused()
+            key=job,cycle,pos
+            with connect() as db:
+                a=db.execute('SELECT * FROM attempts WHERE job=? AND cycle=? AND pos=?',key).fetchone()
+            if a and a['rating']:continue
+            title='Round %d · Question %d · '%(cycle,pos+1)
+            if not a:
+                with connect(True) as db:update(db,job,stage=title+'Answering')
+                answer=ai.respond(body,q,stop,agent)
+                with connect(True) as db:db.execute('INSERT INTO attempts(job,cycle,pos,answer) VALUES (?,?,?,?)',(*key,answer))
+            else:answer=a['answer']
+            if stop.is_set():raise ai.Paused()
+            with connect(True) as db:update(db,job,stage=title+'Grading')
+            rating=ai.grade(q,answer,lookup,s['settings'],stop,agent)
+            rating['flags']=flags_for(s,q,rating)
+            with connect(True) as db:
+                db.execute('UPDATE attempts SET rating=? WHERE job=? AND cycle=? AND pos=?',(js(rating),*key))
+    with connect(True) as db:
+        if stop.is_set():raise ai.Paused()
+        return finish(db,find(db,sid,job),s)
 
 def action(req):
     sid=req['sid'];cmd=req['cmd'];job=req.get('job','')
@@ -214,6 +244,13 @@ def action(req):
                 match=next((x for x in ai.installed() if x['name']==s['skill']),None)
                 label=(match['title']+' · '+match['source'])[:105] if match else s['skill']
                 meta=dict(skill=s['skill'],skillLabel=label,count=p['count'],rounds=p['rounds'],digest=digest,stage='Checking independence',error='')
+                meta['providerLabel']=ai.label(agent)
+                if req.get('optimize'):
+                    target=req['target'];limit=req['limit']
+                    num(target,s['settings']['threshold'],100)
+                    num(limit,1,5,True)
+                    meta['optimization']=dict(target=target,limit=limit,step=0,original=digest,history=[])
+                    db.execute('INSERT INTO revisions VALUES (?,?,?)',(job,body,body))
                 db.execute("INSERT INTO sessions(id,sid,base,name,mode,status,meta) VALUES(?,?,?,?,?,'running',?)",
                     (job,sid,live['rev'],s['name']+' · '+stamp().replace('T',' '),agent,js(meta)))
                 launch=True
@@ -227,7 +264,12 @@ def action(req):
                     check(req.get('agent',r['mode'])==r['mode'],'Resume with the original agent')
                     ai.require_agent(r['mode'])
                     s=unpack(row(db,sid,r['base']));body,digest=ai.skill(s['skill'])
-                    check(digest==json.loads(r['meta'])['digest'],'The skill changed. Stop the run and restart.')
+                    meta=json.loads(r['meta'])
+                    if meta.get('optimization'):
+                        check(digest==meta['optimization']['original'],'Original skill changed. Restart the run.')
+                        body=db.execute('SELECT candidate FROM revisions WHERE job=?',(job,)).fetchone()[0]
+                        digest=meta['digest'] if meta['optimization']['step']==0 else catalog.digest(body.encode())
+                    check(digest==meta['digest'],'The skill changed. Stop the run and restart.')
                     update(db,job,'running',error='',stage='Resume evaluation');launch=True
                 elif cmd=='cancel':
                     check(r['status'] in ('paused','review'),'Pause first')
@@ -241,7 +283,9 @@ def action(req):
                     check(req['key'] not in decisions and req['choice'] in ('confirm','dismiss'),'Select a valid decision')
                     decisions[req['key']]=req['choice']
                     db.execute('UPDATE attempts SET ref=? WHERE job=? AND cycle=? AND pos=?',(js(decisions),*key))
-                    finish(db,r,unpack(row(db,sid,r['base'])))
+                    if finish(db,r,unpack(row(db,sid,r['base']))):
+                        body=db.execute('SELECT candidate FROM revisions WHERE job=?',(job,)).fetchone()[0]
+                        launch=True
                 else:raise ValueError('Invalid operation')
         if launch:
             stop=events[job]=threading.Event()

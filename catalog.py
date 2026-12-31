@@ -20,28 +20,36 @@ def roots():
 def catalog_dir():return core.HOME.resolve()/'library'
 def project_folders():
     # Only recognize conventional project skill directories. Do not follow links or index build copies.
-    workspace=HOME/'Documents/Codex'
-    if not workspace.is_dir() or workspace.resolve()!=workspace:return
-    # A delivered project can be inside work/. Exclude unpacked checks and build trees.
-    for md in sorted(workspace.glob('*/*/work/*/delivery/*/.agents/skills/*/SKILL.md')):
-        if not md.is_file() or md.resolve()!=md or md.parent.name.startswith('.'):continue
-        rel=md.parent.relative_to(workspace).as_posix()
-        yield 'project:'+digest(rel.encode())[:32],'Delivery · '+md.parents[3].name,md.parent
-    skip={'work','outputs','node_modules','dist','build','vendor','__pycache__','venv'}
-    locations={'.agents':'Project','.codex':'Codex project','.claude':'Claude project',
-               '.workbuddy':'WorkBuddy project','.codebuddy':'CodeBuddy project'}
+    for app in ('Codex','ChatGPT','Claude','WorkBuddy','CodeBuddy'):
+        workspace=HOME/'Documents'/app
+        if not workspace.is_dir() or workspace.resolve()!=workspace:continue
+        yield from scan_workspace(workspace,app)
+
+def scan_workspace(workspace,app):
+    if app=='Codex':
+        # A delivered project can be inside work/. Exclude unpacked checks and build trees.
+        for md in sorted(workspace.glob('*/*/work/*/delivery/*/.agents/skills/*/SKILL.md')):
+            if not md.is_file() or md.resolve()!=md or md.parent.name.startswith('.'):continue
+            rel=md.parent.relative_to(workspace).as_posix()
+            yield 'project:'+digest(rel.encode())[:32],'Delivery · '+md.parents[3].name,md.parent
+    skip={'work','outputs','node_modules','dist','build','vendor','__pycache__','venv','target','__macosx','cache'}
+    locations={'.agents':'Project' if app=='Codex' else app+' project','.codex':'Codex project',
+               '.claude':'Claude project','.workbuddy':'WorkBuddy project','.codebuddy':'CodeBuddy project',
+               'skills':app+' project'}
     for current,dirs,_ in os.walk(workspace,followlinks=False):
         folder=Path(current)
-        for hidden in sorted(set(dirs)&locations.keys()):
-            base=folder/hidden/'skills'
+        for entry in sorted(set(dirs)&locations.keys()):
+            base=folder/entry if entry=='skills' else folder/entry/'skills'
             if not base.is_dir() or base.resolve()!=base:continue
             for md in sorted(base.glob('*/SKILL.md')):
                 if not md.is_file() or md.resolve()!=md or md.parent.name.startswith('.'):continue
                 rel=md.parent.relative_to(workspace).as_posix()
-                key='project:'+digest(rel.encode())[:32]
-                yield key,locations[hidden]+' · '+folder.relative_to(workspace).as_posix(),md.parent
+                # Preserve existing Codex bindings, including manually assigned folders.
+                identity=rel if app=='Codex' else app+'\0'+rel
+                key='project:'+digest(identity.encode())[:32]
+                yield key,locations[entry]+' · '+folder.relative_to(workspace).as_posix(),md.parent
         depth=len(folder.relative_to(workspace).parts)
-        dirs[:]=sorted(d for d in dirs if not d.startswith('.') and d not in skip) if depth<4 else []
+        dirs[:]=sorted(d for d in dirs if not d.startswith('.') and d.casefold() not in skip and d!='skills') if depth<6 else []
 
 def folders(include_official=False):
     # Keep old bindings resolvable without offering managed skills in the library.

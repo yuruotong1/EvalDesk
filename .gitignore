@@ -10,3 +10,10 @@ __pycache__/
 local-data/
 library/
 chatgpt-snapshots/
+
+model-profiles.json
+skill-backups/
+/dist/
+/build/
+/release/
+*.spec

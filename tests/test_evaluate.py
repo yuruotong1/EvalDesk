@@ -20,8 +20,10 @@ else:
     assert '--tools' in args or '--disallowedTools' in args
     print(json.dumps(dict(result=body)))
 """)
-            cli.chmod(0o700)
-            with patch.object(ai,'executable',return_value=str(cli)):
+            command=ai.command_for
+            def python_cli(*args):
+                return [sys.executable,*command(*args)]
+            with patch.object(ai,'executable',return_value=str(cli)),patch.object(ai,'command_for',side_effect=python_cli):
                 for k in ai.AGENTS:
                     self.assertEqual(ai.ask('测试 $USER',threading.Event(),k),'测试 $USER')
 

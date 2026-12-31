@@ -1,5 +1,6 @@
 """Run one isolated, text-only model turn per request. No shell interpolation."""
 from pathlib import Path
+import providers
 import json,os,tempfile,subprocess,shutil,time,re,signal
 from xml.etree import ElementTree as ET
 from core import check,js,num,text
@@ -24,9 +25,15 @@ def executable(agent):
     return shutil.which(name,path=os.pathsep.join(search))
 
 def available():
-    return [dict(id=k,label=v[0],command=v[1],client=v[2],installed=bool(executable(k))) for k,v in AGENTS.items()]
+    return [dict(id=k,label=v[0],command=v[1],client=v[2],installed=bool(executable(k))) for k,v in AGENTS.items()]+providers.public()
+
+def label(agent):
+    if agent in AGENTS:return AGENTS[agent][0]
+    cfg=providers.get(agent)
+    return cfg['label'][:110]
 
 def require_agent(agent):
+    if isinstance(agent,str) and agent.startswith('api:'):return providers.get(agent)
     path=executable(agent)
     check(path,'Missing '+AGENTS[agent][2]+'. Install it and sign in first.')
     return path
@@ -54,16 +61,24 @@ def command_for(agent,folder,dest):
 
 def ask(prompt,stop,agent):
     if stop.is_set():raise Paused()
+    if agent.startswith('api:'):
+        result=providers.ask(agent,prompt)
+        if stop.is_set():raise Paused()
+        return result
     label=AGENTS[agent][0]
     with tempfile.TemporaryDirectory(prefix='evaldesk-') as folder:
         dest=Path(folder)/'result'
         command=command_for(agent,folder,dest)
         env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','USER','LOGNAME','LANG','LC_ALL','TMPDIR','TERM')}
+        if os.name=='nt':
+            for k in ('SystemRoot','USERPROFILE','LOCALAPPDATA','APPDATA','TEMP','TMP','COMSPEC','PATHEXT'):
+                if k in os.environ:env[k]=os.environ[k]
+        env['PYTHONUTF8']='1'
         env['PATH']=str(Path(command[0]).parent)+os.pathsep+env.get('PATH',os.defpath)
         with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out:
             inp.write(prompt.encode());inp.seek(0)
             proc=subprocess.Popen(command,cwd=folder,stdin=inp,stdout=out if agent!='codex' else subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL,start_new_session=True,env=env)
+                                  stderr=subprocess.DEVNULL,start_new_session=os.name!='nt',env=env)
             end=time.monotonic()+360
             try:
                 while proc.poll() is None:
@@ -71,7 +86,9 @@ def ask(prompt,stop,agent):
                     check(time.monotonic()<end,label+' timed out after 6 minutes. Run paused.')
             finally:
                 if proc.poll() is None:
-                    try:os.killpg(proc.pid,signal.SIGTERM)
+                    try:
+                        if os.name=='nt':proc.terminate()
+                        else:os.killpg(proc.pid,signal.SIGTERM)
                     except ProcessLookupError:pass
                     try:proc.wait(timeout=3)
                     except subprocess.TimeoutExpired:proc.kill();proc.wait()

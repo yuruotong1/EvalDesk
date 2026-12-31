@@ -10,6 +10,18 @@ from mcp.client.stdio import stdio_client
 async def exercise(folder,mode):
     write=mode in ('--write','--full')
     params=StdioServerParameters(command=sys.executable,args=['-B',str(Path(__file__).resolve().parents[1]/'bridge.py')]+([mode] if mode else []),env={'EVALDESK_HOME':folder,'HOME':folder,'EVALDESK_PORT':str(port)})
+    if mode=='--full':
+        # Run just the bridge against a real read-only SQLite connection.
+        # The separate HTTP service still owns a writable temporary database.
+        params.args=['-B','-c',"""
+import pathlib,runpy,sqlite3,sys
+connect=sqlite3.connect
+def readonly(path,*args,**kw):
+    return connect(pathlib.Path(path).as_uri()+'?mode=ro',*args,uri=True,**kw)
+sqlite3.connect=readonly
+sys.path.insert(0,str(pathlib.Path(sys.argv[1]).parent))
+runpy.run_path(sys.argv[1],run_name='__main__')
+""",*params.args[1:]]
     async with stdio_client(params) as streams:
         async with ClientSession(*streams) as c:
             res=await c.initialize()

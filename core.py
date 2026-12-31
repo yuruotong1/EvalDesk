@@ -1,10 +1,17 @@
 """Shared local draft store for the browser and stdio clients."""
 from pathlib import Path
-import datetime,os,sqlite3,json,uuid,zlib,re,math
+import sys,datetime,os,sqlite3,json,uuid,zlib,re,math
 from contextlib import contextmanager
 
 BASE=Path(__file__).resolve().parent
-HOME=Path(os.environ.get('EVALDESK_HOME',Path.home()/'Library/Application Support/EvalDeskCommunity'))
+def data_home():
+    if os.environ.get('EVALDESK_HOME'):return Path(os.environ['EVALDESK_HOME'])
+    legacy=Path.home()/'Library/Application Support/EvalDeskCommunity'
+    if sys.platform=='darwin' or (legacy/'desk.sqlite3').is_file():return legacy
+    if os.name=='nt':
+        return Path(os.environ.get('LOCALAPPDATA',Path.home()/'AppData/Local'))/'EvalDeskCommunity'
+    return Path(os.environ.get('XDG_DATA_HOME',Path.home()/'.local/share'))/'evaldesk-community'
+HOME=data_home()
 DB=HOME/'desk.sqlite3'
 os.umask(0o077)
 

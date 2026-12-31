@@ -14,7 +14,9 @@ class Catalog(unittest.TestCase):
             (d/'SKILL.md').write_text('---\nname: sample\n---\n'+parent)
             (d/'readme.md').write_text('hi')
             (d/'.env').write_text('private')
-            (d/'link.md').symlink_to(d/'.env')
+            try:(d/'link.md').symlink_to(d/'.env')
+            except OSError as e:
+                if getattr(e,'winerror',None)!=1314:raise
     def test_separate(self):
         self.assertEqual({s['name'] for s in catalog.installed()},{'sample','wb:sample'})
         self.assertNotEqual(catalog.read_source('sample'),catalog.read_source('wb:sample'))
@@ -27,13 +29,46 @@ class Catalog(unittest.TestCase):
         self.assertEqual(key,catalog.store(data,'zip')['id'])
         self.assertEqual(catalog.read_source(key),catalog.read_source('wb:sample'))
         self.assertEqual(catalog.detail(key,'readme.md')['body'],'hi')
+    def test_discover_local_projects_on_rescan(self):
+        with patch.object(core,'DB',self.root/'test.sqlite3'):
+            core.init()
+            def projects():
+                return [s for s in catalog.library()['skills'] if s['name'].startswith('project:')]
+            self.assertEqual(projects(),[])
+            paths=[]
+            for app in ['ChatGPT','Codex','Claude','WorkBuddy','CodeBuddy']:
+                md=self.root/'Documents'/app/'项目 A/skills/demo/SKILL.md'
+                md.parent.mkdir(parents=True)
+                md.write_text('demo')
+                paths.append(md)
+            first=projects()
+            self.assertEqual(len({s['name'] for s in first}),5)
+            self.assertEqual(sorted(s['agent'] for s in first),['claude','codex','codex','workbuddy','workbuddy'])
+            key=next(s['name'] for s in first if s['source'].startswith('ChatGPT'))
+            paths[0].write_text('edited')
+            self.assertEqual(catalog.detail(key)['body'],'edited')
+            self.assertNotEqual(next(s['digest'] for s in first if s['name']==key),next(s['digest'] for s in projects() if s['name']==key))
+            paths[0].unlink()
+            self.assertEqual(len(projects()),4)
+            with self.assertRaises(ValueError):catalog.resolve(key)
+
+    def test_project_scan_excludes_working_copies(self):
+        base=self.root/'Documents/ChatGPT/my-project'
+        for sub in ['build','work','outputs','node_modules','.private','skills/nested']:
+            md=base/sub/'skills/demo/SKILL.md'
+            md.parent.mkdir(parents=True)
+            md.write_text('demo')
+        self.assertFalse(list(catalog.project_folders()))
+
     def test_project_and_snapshot(self):
         workspace=self.root/'Documents/Codex/date/chat'
         for parent in ['app','work/check','work/pkg/delivery/app']:
             folder=workspace/parent/'.agents/skills/demo'
             folder.mkdir(parents=True)
             (folder/'SKILL.md').write_text('demo')
-        (workspace/'alias').symlink_to(workspace/'app')
+        try:(workspace/'alias').symlink_to(workspace/'app',target_is_directory=True)
+        except OSError as e:
+            if getattr(e,'winerror',None)!=1314:raise
         projects=[s for s in catalog.installed() if s['name'].startswith('project:')]
         self.assertEqual(len(projects),2)
         self.assertEqual(len({s['name'] for s in projects}),2)
