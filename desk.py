@@ -2,6 +2,7 @@ import studio,providers,shared_rules
 import skill_chat
 import catalog
 import assessment
+import regressions
 import sys,webbrowser,threading,json,os,urllib.request
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
@@ -14,7 +15,7 @@ def config():
     server=dict(command=sys.executable,args=args,
                 env=dict(EVALDESK_HOME=str(DB.resolve().parent),EVALDESK_PORT=str(PORT)))
     return {'mcpServers':{'evodesk':server}}
-static={'/rules.js':('rules.js','text/javascript'),'/rules.css':('rules.css','text/css'),'/studio.js':('studio.js','text/javascript'),'/studio.css':('studio.css','text/css'),'/catalog.js':('catalog.js','text/javascript'),'/catalog.css':('catalog.css','text/css'),'/evaluate.js':('evaluate.js','text/javascript'),'/evaluate.css':('evaluate.css','text/css'),'/structure.js':('structure.js','text/javascript'),'/structure.css':('structure.css','text/css'),'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/article':('article.html','text/html')}
+static={'/regressions.js':('regressions.js','text/javascript'),'/regressions.css':('regressions.css','text/css'),'/rules.js':('rules.js','text/javascript'),'/rules.css':('rules.css','text/css'),'/studio.js':('studio.js','text/javascript'),'/studio.css':('studio.css','text/css'),'/catalog.js':('catalog.js','text/javascript'),'/catalog.css':('catalog.css','text/css'),'/evaluate.js':('evaluate.js','text/javascript'),'/evaluate.css':('evaluate.css','text/css'),'/structure.js':('structure.js','text/javascript'),'/structure.css':('structure.css','text/css'),'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/article':('article.html','text/html')}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def reply(self,data,code=200,mime='application/json'):
@@ -31,9 +32,13 @@ class Handler(BaseHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length',0));check(0<n<=catalog.MAX,'File size limit  16 MB')
                 return self.reply(catalog.store(self.rfile.read(n),params['type'][0]))
             if self.command=='POST':
-                check(p in ('/api/rules','/api/studio','/api/change','/api/mcp/change','/api/evaluation','/api/library','/api/skill-chat') and self.headers.get('Content-Type')=='application/json' and self.headers.get('X-EvalDesk')=='1' and self.headers.get('Origin')==ORIGIN,'Invalid request origin')
+                check(p in ('/api/regressions','/api/rules','/api/studio','/api/change','/api/mcp/change','/api/evaluation','/api/library','/api/skill-chat') and self.headers.get('Content-Type')=='application/json' and self.headers.get('X-EvalDesk')=='1' and self.headers.get('Origin')==ORIGIN,'Invalid request origin')
                 n=int(self.headers.get('Content-Length',0));check(0<n<=6000000,'Invalid request size')
                 data=json.loads(self.rfile.read(n))
+                if p=='/api/regressions':
+                    if 'workspace' in data:
+                        check(data.pop('workspace')==str(DB.resolve()),'Different workspace. Copy the current MCP config.')
+                    return self.reply(regressions.action(data))
                 if p=='/api/rules':return self.reply(shared_rules.change(data))
                 if p=='/api/studio':return self.reply(studio.action(data))
                 if p=='/api/mcp/change':
@@ -48,6 +53,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(assessment.action(data) if p=='/api/evaluation' else change(data))
             if p in static:
                 file,mime=static[p];return self.reply((BASE/'static'/file).read_bytes(),mime=mime)
+            if p=='/api/regressions':
+                return self.reply(regressions.listing(params.get('skill',[''])[0],params.get('id',[''])[0]))
             if p=='/api/rules':return self.reply(shared_rules.catalog())
             if p=='/api/agents':return self.reply(assessment.ai.available())
             if p=='/api/models':return self.reply(providers.public())

@@ -1,0 +1,57 @@
+.reg-page{max-width:1130px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.reg-page h1{font-size:25px}
+.reg-page .muted{margin-top:3px}
+.reg-filters{gap:12px}
+.reg-filters select,.reg-filters input{flex:1;min-width:175px}
+.reg-filters select{max-width:380px}
+#regTabs button{padding:5px 12px;background:transparent;border-color:transparent;color:#697185}
+#regTabs button b{font-weight:600}
+#regTabs button[aria-pressed=true],#regTabs button:hover{color:var(--blue);background:var(--tint);border-color:#d9d5fd}
+.reg-grid{display:grid;grid-template-columns:minmax(246px,32fr) minmax(0,68fr);gap:18px;align-items:start}
+#regList{max-height:calc(100vh - 282px);min-height:240px;overflow-y:auto;padding:6px}
+#regList[hidden]+article{grid-column:1/-1}
+#regList button{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;width:100%;font-weight:400;text-align:left;white-space:normal;align-items:stretch;border:1px solid transparent;border-radius:9px;padding:13px;overflow-wrap:anywhere}
+#regList button+button{margin-top:4px}
+#regList button[aria-pressed=true]{background:#f2f1ff;border-color:#dad7ff}
+#regList button[aria-pressed=true] strong{color:var(--blue)}
+#regList strong{font-weight:620;font-size:14px}
+.reg-page small{font-size:12px;color:#687188}
+.reg-page .pill{font-size:11.5px}
+.reg-page .reg-empty{margin:auto;text-align:center;max-width:470px;padding:64px 26px}
+.reg-empty svg{color:var(--blue);width:28px;height:28px}
+.reg-empty h2{margin:14px auto 5px}
+.reg-empty button{margin-top:20px}
+.reg-empty button svg{width:16px;height:16px}
+#regDetail{scroll-margin-top:82px;overflow-wrap:anywhere}
+.reg-heading,.reg-segment,.reg-actions,.reg-source{padding:18px 22px}
+.reg-heading,.reg-source{border-bottom:1px solid var(--line)}
+.reg-heading h2{margin:8px 0 4px;font-size:20px;line-height:1.45}
+.reg-heading small{overflow-wrap:anywhere}
+.reg-segment p,.reg-source p,.reg-source li{white-space:pre-wrap;line-height:1.75;color:#38435a;margin-top:6px}
+.reg-segment h3,.reg-source h3{color:#303950;font-size:14px;font-weight:630}
+.reg-source h3{margin-top:12px}
+.reg-guide{padding:14px 16px;margin-top:20px;background:#f5f7fb;border:1px solid #ebeff5;border-radius:9px}
+.reg-guide .row h3{color:#3f5175}
+.reg-source{border-top:1px solid var(--line);font-size:13px}
+.reg-source summary,.reg-form summary{cursor:pointer;color:var(--blue);font-weight:560}
+.reg-source ol{padding:0 0 0 20px;margin:10px 0}
+.reg-source small{display:block;margin:8px 0 0}
+.reg-page .note{border-radius:0}
+.reg-actions{background:#fcfcfe}
+.reg-form details{margin:15px 0}
+.reg-form .reg-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.reg-form .reg-check{display:flex;gap:8px;font-weight:400;align-items:center}
+.reg-form .reg-check input{width:auto;margin:0;accent-color:var(--blue)}
+.reg-instructions p{margin-top:12px}
+@media(max-width:760px){
+ .reg-grid{grid-template-columns:minmax(0,1fr)}
+ .reg-page{gap:12px}
+ #regList{max-height:225px;min-height:0}
+ .reg-heading,.reg-segment,.reg-actions,.reg-source{padding:14px}
+ .reg-filters select{max-width:none}
+ .reg-form .reg-duo{grid-template-columns:minmax(0,1fr);gap:0}
+ .reg-heading h2{font-size:18px}
+}
+.reg-form [hidden],.reg-page [hidden]{display:none!important}
+.reg-principle{margin-top:17px}
+.reg-principle p{font-size:13px}

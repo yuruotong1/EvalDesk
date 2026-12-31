@@ -43,6 +43,8 @@ def smoke(binary):
             assert b'Compare A/B' in load('/evaluate.js') and b'.ab-pair' in load('/evaluate.css')
             assert b'sharedPage' in load('/rules.js') and b'.rule-picker' in load('/rules.css')
             assert json.loads(load('/api/rules'))==[]
+            assert b'regressionPage' in load('/regressions.js') and b'.reg-page' in load('/regressions.css')
+            assert json.loads(load('/api/regressions'))==[]
             plans=json.loads(load('/api/list'))
             assert sorted(x['questions'] for x in plans)==[3,3]
             assert not json.loads(load('/api/models'))
@@ -52,7 +54,8 @@ def smoke(binary):
             res=subprocess.run([mcp['command'],*mcp['args']],env=dict(env,**mcp['env']),cwd=home,
                                input=''.join(json.dumps(v)+'\n' for v in messages).encode(),
                                stdout=subprocess.PIPE,timeout=50,check=True)
-            assert len(json.loads(res.stdout.splitlines()[-1])['result']['tools'])==14
+            tools=json.loads(res.stdout.splitlines()[-1])['result']['tools']
+            assert len(tools)==16 and {'find_regressions','save_regression'}<={t['name'] for t in tools}
         finally:
             if os.name == 'nt':
                 subprocess.run(['taskkill','/PID',str(app.pid),'/T','/F'],check=False)

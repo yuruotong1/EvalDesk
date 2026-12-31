@@ -1,4 +1,4 @@
-EvalDesk 1.9.3
+EvalDesk 1.10.0
 
 Extract the entire archive to a folder you own.
 On Windows, launch EvalDesk.exe. On macOS, open EvalDesk in Finder.
@@ -9,3 +9,8 @@ Keep the terminal open while working. Press Ctrl+C to stop the service.
 These builds do not include a verified publisher signature or Apple notarization.
 If your device blocks the executable, use the Python source setup in README.md.
 Your model credentials and evaluations stay outside this folder.
+
+Open Regressions to turn a correction into a question for a skill.
+For capture in the original chat, reconnect a trusted client using MCP setup.
+An optional companion skill is included in examples/evaldesk-regression.
+Saving corrections does not start an evaluation or edit your skill.

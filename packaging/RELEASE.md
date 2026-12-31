@@ -1,9 +1,9 @@
-### Blind A/B review and personal grading preferences
+### Turn a chat correction into a regression test
 
-- For high-priority subjective text findings, choose **Compare A/B** to see two responses in random order. The extra model request may incur charges. You can still review directly.
-- Choose the original to remove a deduction or the rewrite to confirm a critical issue. Preview the effect before saving.
-- Keep, edit or skip each suggested preference. Manage saved preferences in **Rubric → Review preferences**. Future runs use preferences only for the matching plan, skill and subjective criterion.
-- Select **Objective** in the rubric or question editor to score directly without a review prompt or personal preferences.
+- In the original conversation, ask EvoDesk to save the fix as a regression question. Reconnect your local MCP client to discover `find_regressions` and `save_regression`. The optional helper skill is in `examples/evaldesk-regression`.
+- Open **Regressions** to review the original request, corrections, test prompt and grading guide. Save another correction on the same question. Incomplete cases stay out of the plan.
+- **AI Studio** can retest a private copy. The rewrite step receives general guidance and counts from eligible checks. Mark a question **Test only** to keep its feedback out of rewrites. Repeated feedback without score improvement stops the loop.
+- Capture is local. EvalDesk does not scan chat history, run a model or modify the skill when saving a correction. A separately started evaluation uses the selected provider.
 
 ### Choose your download
 

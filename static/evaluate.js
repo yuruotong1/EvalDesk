@@ -202,7 +202,8 @@ function renderCard(j){
   ${!archived&&!done&&j.state!=='review'?'<span>'+esc(stage)+'</span>':''}</div>
   ${blocks.length?'<div class="score-blocks red">'+blocks.map(esc).join(' · ')+'</div>':''}
   ${j.error&&!archived?'<div class="eval-alert">'+esc(j.error)+'</div>':''}
-  ${done&&!archived&&opt?.step?(opt.eligible?eb('preview','Review changes','primary'):'<small>Target missed. Original unchanged.</small>'):''}
+  ${done&&!archived&&opt?.stopReason?'<small>'+esc(opt.stopReason)+' Original unchanged.</small>':''}
+  ${done&&!archived&&opt?.step&&!opt.stopReason?(opt.eligible?eb('preview','Review changes','primary'):'<small>Target missed. Original unchanged.</small>'):''}
  </section>
  <div class="score-tabs" role="group" aria-label="Filter questions">${tabs.map(k=>eb('filter',scoreLabels[k]+' '+counts[k],'is-'+k,'data-filter="'+k+'" aria-pressed="'+(scoreFilter===k)+'"')).join('')}</div>
  <div class="score-cols"><span>Question</span><span>Status</span><span>Score</span></div>

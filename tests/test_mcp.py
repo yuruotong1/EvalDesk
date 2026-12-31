@@ -27,7 +27,7 @@ runpy.run_path(sys.argv[1],run_name='__main__')
             res=await c.initialize()
             tools={v.name for v in (await c.list_tools()).tools}
             print(res.serverInfo.name,res.protocolVersion,len(tools))
-            assert len(tools)=={'--library':2,'':4,'--write':9,'--full':14}[mode]
+            assert len(tools)=={'--library':2,'':4,'--write':9,'--full':16}[mode]
             if mode!='--full':
                 assert (await c.call_tool('evaluation_status',{'sid':'audit'})).isError
             async def call(tool,**args):
@@ -62,6 +62,12 @@ runpy.run_path(sys.argv[1],run_name='__main__')
             assert (await call('list_changes',sid=sid))[0]['author']=='MCP'
             if mode!='--full':return
             assert res.serverInfo.name=='evodesk' and 'EvoDesk' in res.instructions
+            sample=dict(skill='fixture',request='Edit this public note.',corrections=['Retain the date.'],add=True)
+            entry=await call('save_regression',**sample)
+            assert entry['state']=='linked' and (await call('save_regression',**sample))['unchanged']
+            assert (await call('find_regressions',skill='fixture'))[0]['id']==entry['id']
+            assert (await call('find_regressions',skill='fixture',id=entry['id']))['corrections']==sample['corrections']
+            assert (await call('search_items',sid=entry['sid'],kind='question'))['total']==1
             pre=await call('evaluation_status',sid=sid)
             assert not pre['plan']['errors'] and pre['plan']['count']==1
             args=dict(sid=sid,revision=pre['revision'],agent='codex',digest=pre['plan']['digest'],consent=True)
