@@ -28,3 +28,61 @@
 .lead>div:first-child{min-width:0;max-width:100%}
 
 #evalAgent{display:block;width:100%;margin:6px 0}#agentHint{display:block;margin-bottom:12px}#evaluation button:disabled{opacity:.5;cursor:not-allowed}
+
+/* Evaluation scorecard */
+#evaluation{width:min(710px,96vw);font-variant-numeric:tabular-nums}
+#evaluation .eval-head{flex-wrap:nowrap;flex-shrink:0;padding:13px 21px}
+#evaluation .eval-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#evaluation footer{flex-shrink:0;padding:12px 21px}
+#evaluation .score-body{padding:0;gap:0;min-height:0;overflow:hidden;--score-cols:minmax(0,1fr) 84px 66px}
+.score-top{padding:15px 22px}
+.score-total{display:flex;align-items:baseline;gap:7px;color:var(--muted)}
+.score-total strong{font-size:32px;line-height:1.15;color:#222941;letter-spacing:-1px}
+.score-total .pill{align-self:center;margin-left:5px;font-weight:600}
+.score-sub{font-size:13px;margin-top:5px}
+.score-top button,.score-blocks,.score-top .eval-alert{margin-top:8px}
+#scoreVersion{margin:0;width:auto;max-width:100%;min-width:125px;font-size:13px;padding:6px 8px;border-radius:8px;background:#fff;border:1px solid #dce0e8;color:#4c5471}
+.score-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:0 20px 14px}
+.score-tabs button{padding:5px 10px;font-size:13px;border-radius:7px;border:1px solid #e6e9f0;background:white;color:#47536a}
+.score-tabs button[aria-pressed=true]{background:#efedff;border-color:#b6b0fd;color:#4f41c8;font-weight:600}
+.score-tabs button.is-passed{color:#117353}
+.score-tabs button.is-failed{color:#b23b43}
+.score-tabs button.is-review{color:#935d17}
+.score-tabs button:hover{border-color:#afa7ff}
+.score-cols,.score-question>summary{display:grid;grid-template-columns:var(--score-cols);align-items:center;gap:0 10px;padding:11px 22px;color:#293248;font-size:14px}
+.score-cols{font-size:12px;color:#68738a;background:#f7f8fb;padding-block:7px;border-block:1px solid var(--line);font-weight:550}
+.score-cols span:last-child,.score-question>summary strong{text-align:right}
+.score-cols span:nth-child(2){text-align:center}
+.score-body>.score-list{overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain;overflow-anchor:none}
+.score-question{border-bottom:1px solid #ebedf3}
+.score-question>summary{list-style:none}
+.score-question>summary::-webkit-details-marker{display:none}
+.score-question[open]>summary,.score-question>summary:hover{background:#f7f8ff}
+.score-question>summary small{grid-column:1/-1;margin-left:23px;font-size:12px}
+.score-title{display:flex;gap:8px;align-items:center;min-width:0;color:#47536a}
+.score-title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score-title b{color:#242d45;padding-right:5px;font-weight:600}
+.score-title svg{width:15px;height:15px;flex-shrink:0;color:#80899b}
+.score-question[open] .score-title svg{transform:rotate(90deg)}
+.score-badge{justify-self:center;padding:2px 9px;font-size:12px;line-height:1.65;font-weight:550;border-radius:6px;background:#eef1f6;color:#5c6981}
+.score-badge.is-failed,.pill.is-failed{color:#b2313c;background:#ffeaeb}
+.score-badge.is-passed{color:#0a7358;background:#e4f6ef}
+.score-badge.is-review{color:#895319;background:#fff2d8}
+.score-context,.score-more{padding:12px 22px 15px;font-size:13px;color:#505d74}
+.score-context>p,.score-attempt>p{white-space:pre-wrap}
+.score-attempt{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.score-attempt strong{margin-left:auto}
+.score-attempt p,.score-more p{margin:6px 0}
+.score-empty{text-align:center;padding:22px}
+@media(max-width:560px){
+ #evaluation .score-body{--score-cols:minmax(0,1fr) 66px 49px}
+ .score-cols,.score-question>summary{padding-inline:11px;column-gap:5px;font-size:13px}
+ .score-cols{font-size:12px}
+ #evaluation .eval-head,.score-top,.score-context,.score-more,#evaluation footer{padding:10px 13px}
+ .score-tabs{padding:0 12px 11px;gap:4px}
+ .score-tabs button{font-size:12px;padding:4px 6px}
+ .score-badge{padding-inline:6px}
+ .score-total strong{font-size:27px}
+ .score-title{gap:4px}
+ .score-sub{font-size:12px;gap:5px}
+}

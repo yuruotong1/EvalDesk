@@ -73,6 +73,8 @@ def validate(s):
 def total(s):return round(sum(t['weight'] for t in nodes(s['groups']) if 'items' not in t),6)
 def unpack(r):return json.loads(zlib.decompress(r['body']))
 def save(db,s,who,why,gone=False,tag=''):
+    import shared_rules
+    shared_rules.snapshot(db,s)
     validate(s)
     row=db.execute('INSERT INTO history(sid,body,author,reason,removed,tag) VALUES (?,?,?,?,?,?)',
         [s['id'],zlib.compress(js(s).encode()),who,why,int(gone),tag])
@@ -92,6 +94,8 @@ def init():
         db.execute('CREATE TABLE IF NOT EXISTS skill_chats(skill TEXT PRIMARY KEY,agent TEXT NOT NULL,url TEXT NOT NULL,title TEXT NOT NULL)')
         db.execute('CREATE TABLE IF NOT EXISTS skill_library(id INTEGER PRIMARY KEY,revision INTEGER NOT NULL,body TEXT NOT NULL)')
         db.execute('CREATE INDEX IF NOT EXISTS h1 ON history(sid,rev)')
+        import shared_rules
+        shared_rules.init(db)
         if not db.execute('SELECT 1 FROM history LIMIT 1').fetchone():
             for s in json.loads((BASE/'seed.json').read_text(encoding='utf8')):
                 save(db,s,'Import','Imported starter plans',tag='Initial version')
@@ -121,12 +125,13 @@ def collection(s,kind,parent=''):
         return look((g for g in nodes(s['groups']) if 'items' in g), parent)['items']
     return s[{'question':'questions','run':'runs','group':'groups'}[kind]]
 def change(req,who='Browser'):
+    import shared_rules
     action=req['action'];kind=req.get('kind','suite');sid=req.get('sid');key=req.get('id');v=req.get('value',{})
     check(isinstance(v,dict),'Expected a JSON object')
     with connect(True) as db:
         if action=='import':
             s=v.copy();s['id']=uid();s['name']=s['name'][:54]+' · Import'
-            return save(db,s,who,'Imported plan copy')
+            return save(db,shared_rules.restore(db,s),who,'Imported plan copy')
         if kind=='suite' and action=='add':
             s=dict(id=uid(),name=v['name'],skill=v.get('skill',''),groups=[],questions=[],runs=[],
                 settings=dict(threshold=95,minimum=85,average=85,floor=70,rounds=2,policy='',independence='Targeted answers cap the score at 59 points. Review before releasing.'))
@@ -135,7 +140,7 @@ def change(req,who='Browser'):
         check(r['rev']==req.get('revision'),'Another window or  AI  changed this plan. Refresh before editing.')
         if action=='restore':
             target=row(db,sid,req['target']);check(not target['removed'],'Choose a version before deletion')
-            return save(db,unpack(target),who,'Restored version #'+str(target['rev']))
+            return save(db,shared_rules.restore(db,unpack(target)),who,'Restored version #'+str(target['rev']))
         check(not r['removed'],'Restore the deleted plan first')
         s=unpack(r)
         if action=='structure':
@@ -158,7 +163,7 @@ def change(req,who='Browser'):
         if kind in ('suite','settings'):
             check(action=='edit','Invalid operation')
             obj=s if kind=='suite' else s['settings']
-            check(set(v)<=({'name','skill'} if kind=='suite' else set(obj)),'Unknown field')
+            check(set(v)<=({'name','skill'} if kind=='suite' else set(obj)|{'ruleIds'}),'Unknown field')
             obj.update(v)
             return save(db,s,who,'Updated plan' if kind=='suite' else 'Updated scoring rules')
         kindname={'question':'question','run':'run','group':'category','metric':'criterion'}[kind]
@@ -182,7 +187,7 @@ def change(req,who='Browser'):
                 arr.remove(item)
             elif action=='edit':
                 if kind=='group' and not req.get('parent'):item.setdefault('priority','low')
-                check(set(v)<=set(item)-{'id','items'},'Cannot edit IDs, entire subtrees or unknown fields')
+                check(set(v)<=(set(item)-{'id','items'})|({'ruleIds'} if kind in ('group','metric','question') else set()),'Cannot edit IDs, entire subtrees or unknown fields')
                 item.update(v)
                 if kind in ('group','metric') and 'move' in req and req['move']!=req.get('parent',''):
                     check(req['move'] or kind=='group','Choose a parent category')

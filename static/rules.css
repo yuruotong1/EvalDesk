@@ -1,0 +1,23 @@
+.rule-page{max-width:900px}
+.shared-card p,.rule-options small{white-space:pre-wrap;overflow-wrap:anywhere}
+.shared-card p{margin:9px 0 14px;color:#49566f}
+.shared-card .link{white-space:normal;overflow-wrap:anywhere;text-align:left}
+.rules-empty{text-align:center;padding:46px 20px}
+.rules-empty>svg{color:var(--blue);width:32px;height:32px;margin:0 auto 10px}
+.rules-empty p{margin:8px 0 18px;color:#66718a}
+.shared-pill{display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;margin:4px 5px 2px 0}
+.shared-pill svg{width:13px;height:13px;flex:none}
+.rule-picker{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fafbff;min-width:0}
+.rule-picker summary{font-weight:550}
+.rule-picker>small{display:block;margin:6px 0}
+.rule-options{max-height:240px;overflow:auto;overscroll-behavior:contain}
+#fields .rule-options label,#rowEdit .rule-options label{display:flex;align-items:flex-start;gap:9px;margin:0;padding:9px 2px;cursor:pointer;border-top:1px solid #e4e8f0;color:#303b54;font-size:13px}
+#fields .rule-options input,#rowEdit .rule-options input{width:15px;height:15px;margin:3px 0 0;accent-color:var(--blue);flex:none}
+.rule-options span{min-width:0;overflow-wrap:anywhere}
+.rule-options small,#rowEdit .rule-options small{display:block;margin:2px 0;font-weight:400;font-size:12px;line-height:1.55}
+.rule-inline{margin-top:6px}
+.rule-inline button{margin:8px 8px 0 0}
+.rule-inline summary{list-style:none}
+.rule-inline summary::-webkit-details-marker{display:none}
+.rule-side p{font-size:13px;margin:7px 0;color:var(--muted)}
+.rule-side .plain{padding:4px 0}

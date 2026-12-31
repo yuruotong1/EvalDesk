@@ -2,7 +2,7 @@
 from core import connect,check,uid,unpack,row,save,js,text,num,nodes
 import datetime,json,threading
 import model_runner as ai
-import studio,catalog
+import studio,catalog,shared_rules
 
 def install():
     with connect(True) as db:
@@ -59,7 +59,70 @@ def progress(db,r):
 def attempts(db,r):
     return db.execute("SELECT * FROM attempts WHERE job=? ORDER BY cycle,pos",(r['id'],)).fetchall()
 
-def status(sid,job='',detail=False):
+def adjusted_rating(g,decisions):
+    scores=dict(g['scores'])
+    pending=confirmed=0
+    for flag in g['flags']:
+        key=flag['key']
+        decision=decisions.get(key)
+        if decision=='dismiss':scores[key]=100
+        elif decision=='confirm':confirmed+=1
+        else:pending+=1
+    ok=g['ok'] or (bool(decisions) and not pending and all(v==100 for v in scores.values())
+                   and all(v=='dismiss' for v in decisions.values()))
+    return scores,ok,confirmed,pending
+
+def scorecard(db,r,s,meta,version):
+    """Summarize one revision on demand. Official scores still come from finish()."""
+    opt=meta.get('optimization') or {}
+    current=opt.get('step',0)
+    step=current if version=='current' else int(version)
+    check(0<=step<=current,'Unknown revision.')
+    history=next((x for x in opt.get('history',[]) if x['step']==step),None)
+    check(step==current or history is not None,'Revision unavailable.')
+    key=r['id'] if step==current else r['id']+':'+str(step)
+    weights,_=definitions(s)
+    settings=s['settings']
+    rows=[dict(id=q['id'],topic=q.get('topic',''),prompt=q['prompt'][:240],attempts=[]) for q in s['questions']]
+    rounds={}
+    records=db.execute('SELECT cycle,pos,rating,ref FROM attempts WHERE job=? ORDER BY cycle,pos',(key,))
+    for record in records:
+        if not record['rating']:continue
+        g=json.loads(record['rating'])
+        cycle=record['cycle']
+        scores,ok,confirmed,pending=adjusted_rating(g,json.loads(record['ref'] or '{}'))
+        parts=rounds.setdefault(cycle,{})
+        points=weight=0
+        for k,v in scores.items():
+            if k not in weights:continue
+            parts.setdefault(k,[]).append(v)
+            weight+=weights[k]['weight']
+            points+=weights[k]['weight']*v
+        state='review' if pending else 'failed' if not ok or confirmed else 'passed'
+        rows[record['pos']]['attempts'].append(dict(cycle=cycle,state=state,
+            score=round(points/weight,6) if weight else None,reason=g.get('reason',''),
+            critical=bool(confirmed)))
+    for item in rows:
+        attempts_=item['attempts']
+        states={a['state'] for a in attempts_}
+        item['state']=('failed' if 'failed' in states else 'review' if 'review' in states
+                       else 'passed' if len(attempts_)==settings['rounds'] else 'pending')
+        item['score']=min((a['score'] for a in attempts_ if a['score'] is not None),default=None)
+    # Partial rounds use only criteria with grades. Standalone checks carry no points.
+    totals=[]
+    for parts in rounds.values():
+        total=sum(weights[k]['weight'] for k in parts)
+        if total:totals.append(sum(weights[k]['weight']*sum(v)/len(v) for k,v in parts.items())/total)
+    result=history or (meta if r['status']=='done' else {})
+    blocks=[dict(cycle=n,reason=reason) for n,entry in enumerate(result.get('rounds' if history else 'results',[]),1)
+            for reason in entry['blocks']]
+    estimate=min(totals,default=None)
+    if step==current and estimate is not None and (meta.get('independence') or {}).get('status') in ('违规','violation'):
+        estimate=min(59,estimate)
+    return dict(rows=rows,step=step,plan=s['name'],threshold=settings['threshold'],blocks=blocks,
+                score=result.get('score',estimate),verdict=result.get('verdict'))
+
+def status(sid,job='',detail=False,scores=None):
     with connect() as db:
         live=row(db,sid)
         r=find(db,sid,job) if job else active(db,sid)
@@ -71,8 +134,10 @@ def status(sid,job='',detail=False):
             p['agents']=ai.available()
             return dict(plan=p,revision=live['rev'])
         out=progress(db,r)
-        if detail or r['status']=='review':
+        if scores is not None or detail or r['status']=='review':
             s=unpack(row(db,sid,r['base']))
+        if scores is not None:out['card']=scorecard(db,r,s,out,scores)
+        if detail or r['status']=='review':
             out['items']=[]
             out['criteria']={k:m['name'] for k,m in definitions(s)[1].items()}
             for a in attempts(db,r):
@@ -118,13 +183,10 @@ def finish(db,r,s):
             if a['cycle']!=cycle:continue
             q=s['questions'][a['pos']]
             g=json.loads(a['rating']);decisions=json.loads(a['ref'] or '{}')
-            adjusted=dict(g['scores'])
-            for f in g['flags']:
-                if decisions[f['key']]=='dismiss':adjusted[f['key']]=100
-                else:confirmed+=1
+            adjusted,ok,confirmed_count,_=adjusted_rating(g,decisions)
+            confirmed+=confirmed_count
             for k,v in adjusted.items():
                 if k in grades:grades[k].append(v)
-            ok=g['ok'] or (bool(decisions) and all(v==100 for v in adjusted.values()) and all(v=='dismiss' for v in decisions.values()))
             if not ok:hard_failure=True
             if g['separate'] is not None:
                 checks+=1
@@ -217,7 +279,10 @@ def run_cycle(sid,job,stop,body,agent,s,lookup,meta):
             else:answer=a['answer']
             if stop.is_set():raise ai.Paused()
             with connect(True) as db:update(db,job,stage=title+'Grading')
-            rating=ai.grade(q,answer,lookup,s['settings'],stop,agent)
+            settings=s['settings']
+            rules=shared_rules.for_question(s,q)
+            if rules:settings=dict(settings,sharedRules=rules)
+            rating=ai.grade(q,answer,lookup,settings,stop,agent)
             rating['flags']=flags_for(s,q,rating)
             with connect(True) as db:
                 db.execute('UPDATE attempts SET rating=? WHERE job=? AND cycle=? AND pos=?',(js(rating),*key))

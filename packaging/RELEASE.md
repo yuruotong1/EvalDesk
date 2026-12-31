@@ -1,8 +1,14 @@
-### Automatic retries for evaluation responses
+### Shared grading rules
 
-EvalDesk now retries malformed grading and independence responses after one second and again after two seconds. It keeps the original answer and completed scores. If all three attempts fail, the run pauses with progress saved.
+Write a requirement once in **Shared rules**. Reuse it across plans, categories, criteria and individual questions. Each rule lists where it is used. Edits update linked plans together while preserving the rules used for previous and ongoing evaluations.
 
-A valid finding of insufficient evidence or a provider error still pauses the run immediately. Retries may consume additional model credits and are excluded from the estimate shown in AI Studio.
+### Question-by-question results
+
+- See the score and counts for passed, failed, pending and review questions. Each question counts once across all rounds.
+- Filter the list by status and expand a question to see its score and the reason for each round. Failed questions appear first.
+- Compare the original skill with revisions during optimization. Scores stay provisional until grading and review are complete.
+
+The score calculation is unchanged. A failed required check can still block a pass above the target score.
 
 ### Choose your download
 

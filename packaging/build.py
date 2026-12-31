@@ -40,6 +40,8 @@ def smoke(binary):
                 time.sleep(.25)
             else:raise RuntimeError('Launcher timed out')
             assert b'EvalDesk' in load('/') and b'studio-once' in load('/studio.js')
+            assert b'sharedPage' in load('/rules.js') and b'.rule-picker' in load('/rules.css')
+            assert json.loads(load('/api/rules'))==[]
             plans=json.loads(load('/api/list'))
             assert sorted(x['questions'] for x in plans)==[3,3]
             assert not json.loads(load('/api/models'))

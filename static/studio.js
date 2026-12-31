@@ -107,7 +107,7 @@ function studioPage(){
  return `<div class="stack studio"><div class="row spread"><h1>AI Studio</h1>${modelHint()}</div>
  <section class="card pad studio-plan"><label>Evaluation plan<select id="studioPlan">${opts(list.filter(x=>!x.removed).map(x=>[x.id,x.name]),sid)}</select></label>
  <div class="studio-meta"><span class="row">${bindingButton()}</span><span>${count} ${count===1?'question':'questions'} · Pass mark <b>${mark} / 100</b></span></div></section>
- ${activeEval?`<div class="row spread card pad"><b>${esc(activeEval.stage)}</b>${btn('evaluate',evalLabel(),'play','primary')}</div>`:!runner?`<div class="note">Choose a model in Models to begin. ${modelHint()}</div>`:errors.length?`<div class="note warn">${errors.map(esc).join('<br>')} ${btn('page','Open plan','right','plain link','tree')}</div>`:''}
+ ${activeEval?`<div class="row spread card pad"><b data-stage>${esc(activeEval.stage)}</b>${btn('evaluate',evalLabel(),'play','primary')}</div>`:!runner?`<div class="note">Choose a model in Models to begin. ${modelHint()}</div>`:errors.length?`<div class="note warn">${errors.map(esc).join('<br>')} ${btn('page','Open plan','right','plain link','tree')}</div>`:''}
  <div class="mode-grid">
  ${task(false,'Evaluate once','Run the full plan and see the scores and reasons for deductions. The skill stays unchanged.','Evaluate once')}
  ${task(true,'Optimize until passed','Test the original first. Improve a copy and retest until it meets all plan requirements or reaches the rewrite limit. Review the changes before applying.','Optimize skill')}
@@ -120,6 +120,7 @@ async function startStudio(optimize){
  const data={cmd:'start',sid,agent:studioModel,digest:planInfo.digest,revision:rev,consent:true}
  if(optimize)Object.assign(data,{optimize:true,target:S.settings.threshold,limit:+$('#optLimit').value})
  inFlight=true
+ resetCard()
  evaluation.innerHTML='<div class="eval-body">Starting evaluation…</div>';evaluation.showModal()
  try{
   const result=await api('evaluation',data)
@@ -190,12 +191,6 @@ document.addEventListener('change',e=>{
  if(e.target.id==='defaultModel'){localStorage.studioModel=studioModel=e.target.value;toast('Default model saved')}
  if(e.target.id==='optLimit'){const n=+e.target.value;$('#optCost').textContent='Up to '+(n+(n+1)*(S.questions.length*S.settings.rounds*2+1))+' calls'}
 })
-function optStats(opt){
- if(!opt)return ''
- return `<div class="opt-box"><b>Target ${opt.target} · Rewrite ${opt.step} of ${opt.limit}</b>
- ${opt.history.map(h=>`<div class="eval-line">${h.step?'Revision '+h.step:'Original'} <b>${h.score} pts · ${esc(h.verdict)}</b></div>`).join('')}
- ${opt.eligible&&opt.step?eb('preview','Review changes','primary'):opt.eligible?'<p>Original meets the target.</p>':opt.step===opt.limit&&opt.history.length>opt.limit?'<p>Target missed. Original unchanged.</p>':''}</div>`
-}
 async function showProposal(){
  const j=evalInfo.job,data={sid,job:j.id,digest:j.digest}
  const result=await api('studio',{...data,cmd:'proposal'})

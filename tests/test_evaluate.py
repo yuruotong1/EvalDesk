@@ -60,6 +60,38 @@ class Evaluate(unittest.TestCase):
         return ev.status('s',job,True)['job']
     def decide(self,j,choice):
         return ev.action(dict(cmd='decide',key='x',sid='s',job=j['id'],cycle=1,pos=0,choice=choice,seq=j['seq']))['job']
+    def test_card_review_and_decision(self):
+        j=self.start()
+        def card():
+            return ev.status('s',j['id'],scores='current')['job']['card']
+        self.assertEqual(card()['rows'][0]['state'],'review')
+        self.assertIsNone(card()['verdict'])
+        self.decide(j,'dismiss')
+        self.assertEqual((card()['rows'][0]['state'],card()['rows'][0]['score']),('passed',100))
+        self.assertEqual(card()['score'],100)
+        self.assertNotIn('card',ev.status('s',j['id'])['job'])
+        with self.assertRaises(ValueError):ev.status('s',j['id'],scores='1')
+
+    def test_multiple_rounds_count_one_question(self):
+        j=self.start()
+        with core.connect(True) as db:
+            r=ev.find(db,'s',j['id'])
+            s=core.get('s')['data']
+            s['settings']['rounds']=2
+            db.execute("UPDATE attempts SET ref=? WHERE job=?",(core.js({'x':'dismiss'}),j['id']))
+            def rows():
+                return ev.scorecard(db,r,s,{},'current')['rows']
+            self.assertEqual(rows()[0]['state'],'pending')
+            rating=core.js(dict(flags=[],scores={'x':90},ok=False,reason='required'))
+            db.execute("INSERT INTO attempts(job,cycle,pos,rating) VALUES (?,2,0,?)",(j['id'],rating))
+            items=rows()
+            self.assertEqual(len(items),1)
+            self.assertEqual([a['state'] for a in items[0]['attempts']],['passed','failed'])
+            self.assertEqual((items[0]['state'],items[0]['score']),('failed',90))
+            db.execute("UPDATE attempts SET rating=?,ref=NULL WHERE job=?",
+                (core.js(dict(flags=[],scores={},ok=True,reason='standalone')),j['id']))
+            self.assertEqual((rows()[0]['state'],rows()[0]['score']),('passed',None))
+
     def test_high(self):
         j=self.start()
         self.assertEqual(j['state'],'review')

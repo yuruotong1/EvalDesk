@@ -26,7 +26,17 @@ Open [127.0.0.1:18767](http://127.0.0.1:18767) if the browser does not launch. P
 4. Use **Record score** for a manual run, or **AI Studio** to choose an installed agent. Check the scope and estimated usage before starting.
 5. In **Runs**, inspect individual ratings and compare the lowest round across revisions. The [workflow guide](static/article.html) explains how to build a regression set.
 
+## Shared rules
+
+Open **Shared rules** in the sidebar and choose **New rule**. Give the requirement a name and write the grading instructions once. To reuse it, open a plan and choose **Link rules** for all questions, or edit a category, criterion or question and expand **Shared rules**. You can also create a rule directly in the picker.
+
+Category rules apply to descendants. The grader receives each linked rule once per question, including its scope. Shared rules do not create extra points or appear in the task sent to the skill. The library lists the plans and items that use each rule.
+
+An edit saves a new revision of every linked plan. Runs in progress and historical results keep their original rules. Unlink a rule before deleting it. Exported plans include the text of linked rules. When restoring or importing an older definition, EvalDesk preserves it as a separate rule if the current version differs.
+
 ## How scores work
+
+The scorecard counts each question once across all rounds. Filter by status or expand a question for its round scores and grading reasons. A question passes when all rounds pass. Its score is the lowest graded round, weighted by the applicable criteria. Standalone checks have no points. Provisional scores use the criteria graded so far. During optimization, use the version selector to compare revisions with the original.
 
 Only leaf criteria carry weight. The rubric must total 100 points and every weighted criterion needs a question. A criterion earns its weight multiplied by its mean rating divided by 100. Minimums, required checks and confirmed critical issues can block a pass even when the total is high enough. Criteria with “clarity” in the name use the configured clarity thresholds.
 

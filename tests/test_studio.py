@@ -174,6 +174,10 @@ class Studio(unittest.TestCase):
     def test_limit(self):
         self.server.grades=[60,92]
         self.run_evaluation()
+        original=ev.status('sample',self.job['id'],scores='0')['job']['card']
+        current=ev.status('sample',self.job['id'],scores='current')['job']['card']
+        self.assertEqual((original['score'],current['score']),(60,92))
+        self.assertEqual((original['rows'][0]['score'],current['rows'][0]['score']),(60,92))
         self.assertFalse(self.job['optimization']['eligible'])
         with self.assertRaises(ValueError):studio.action(self.apply)
         self.assertIn('Original',self.skill.read_text())

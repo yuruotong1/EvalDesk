@@ -26,7 +26,7 @@ const branches=()=>walk(S.groups).filter(n=>n.items)
 function groupOptions(arr,prefix=''){
  return arr.filter(n=>n.items).flatMap(n=>[[n.id,prefix+n.name],...groupOptions(n.items,prefix+n.name+' / ')])
 }
-let skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page=({catalog:'catalog',mcp:'mcp',studio:'studio',models:'models'})[new URLSearchParams(location.search).get('view')]||'tree',logs=[],cfg,formFn,stale=false
+let ruleLibrary=[],skills=[],activeEval=null,list=[],S=null,rev,tag,sid=localStorage.lastSuite||'audit',page=({rules:'rules',catalog:'catalog',mcp:'mcp',studio:'studio',models:'models'})[new URLSearchParams(location.search).get('view')]||'tree',logs=[],cfg,formFn,stale=false
 let query={},closed=new Set(),qpage=0,openQ=false,gen=0,toastTimer
 const modal=$('#modal')
 async function api(path,obj){
@@ -35,7 +35,7 @@ async function api(path,obj){
 }
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3400)}
 async function load(){
- const seq=++gen,[ls,available,profiles]=await Promise.all([api('list'),api('library'),api('agents')]);if(seq!==gen)return;list=ls;runners=profiles;models=profiles.filter(x=>x.url);setLibrary(available)
+ const seq=++gen,[ls,available,profiles,rules]=await Promise.all([api('list'),api('library'),api('agents'),api('rules')]);if(seq!==gen)return;ruleLibrary=rules;list=ls;runners=profiles;models=profiles.filter(x=>x.url);setLibrary(available)
  studioModel=localStorage.studioModel??(models[0]?.id||runners.find(x=>x.installed)?.id||'')
  if(!currentModel())studioModel=''
  if(!list.some(s=>!s.removed&&s.id===sid))sid=list.find(s=>!s.removed)?.id||''
@@ -56,21 +56,21 @@ function render(){
  const nav=(p,k,t)=>`<button class="nav ${page===p?'selected':''}" data-act="page" data-id="${p}">${ic(k)}${t}</button>`
  $('#side').innerHTML=`<div class="brand"><span class="logo">${ic('logo')}</span>EvalDesk<span class="fill"></span>${btn('menu','Close','close','icon mob')}</div>
  <div class="section row spread">Evaluation plans ${btn('add-suite','New plan','plus','icon')}</div>
- ${list.filter(v=>!v.removed).map(v=>`<button class="nav ${v.id===sid&&!['mcp','bin','catalog','models','studio'].includes(page)?'selected':''}" data-act="suite" data-id="${esc(v.id)}">${ic(v.id==='generate'?'layers':'doc')}<span class="el">${esc(v.name)}</span><small>${v.questions}</small></button>`).join('')}
+ ${list.filter(v=>!v.removed).map(v=>`<button class="nav ${v.id===sid&&!['mcp','bin','catalog','models','studio','rules'].includes(page)?'selected':''}" data-act="suite" data-id="${esc(v.id)}">${ic(v.id==='generate'?'layers':'doc')}<span class="el">${esc(v.name)}</span><small>${v.questions}</small></button>`).join('')}
  <button class="nav" data-act="import">${ic('up')}Import plan</button>
  <div class="divider"></div><div class="section">Workspace</div>
- ${nav('studio','target','AI Studio')}${nav('models','settings','Models')}${nav('catalog','layers','Skills')}${nav('bin','trash','Trash')}${nav('mcp','mcp','MCP setup')}
+ ${nav('studio','target','AI Studio')}${nav('rules','shield','Shared rules')}${nav('models','settings','Models')}${nav('catalog','layers','Skills')}${nav('bin','trash','Trash')}${nav('mcp','mcp','MCP setup')}
  <a class="nav" href="/article" target="_blank" rel="noopener">${ic('book')}Workflow guide<span class="fill"></span>${ic('arrow')}</a>
  <div class="foot"><span class="dot"></span>Local workspace<div class="sm">EvalDesk &nbsp; 1.9</div></div>`
- const project=S&&!['mcp','bin','catalog','models','studio'].includes(page)
- $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='studio'?'AI Studio':page==='models'?'Models':page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):page==='models'?btn('studio-model','Add model','plus','primary'):page==='mcp'||page==='studio'&&S?'':btn('add-suite','New plan','plus','primary')}</div>`
+ const project=S&&!['mcp','bin','catalog','models','studio','rules'].includes(page)
+ $('#head').innerHTML=`<div class="row fill">${btn('menu','Menu','menu','icon mob')}<span class="row crumb muted">${project?'Evaluation plans':'Workspace'} ${ic('right')}</span><b class="el">${esc(project?S.name:page==='rules'?'Shared rules':page==='studio'?'AI Studio':page==='models'?'Models':page==='catalog'?'Skills':page==='mcp'?'MCP setup':page==='bin'?'Trash':'Evaluation plans')}</b></div><div class="row headerTools">${btn('refresh','Refresh','back','icon')}${project?btn('export','Export','out')+btn('freeze','Save snapshot','save')+btn('evaluate',evalLabel(),'play','primary'):page==='rules'?btn('rule-new','New rule','plus','primary'):page==='catalog'?btn('skill-import','Import skill','up','primary'):page==='models'?btn('studio-model','Add model','plus','primary'):page==='mcp'||page==='studio'&&S?'':btn('add-suite','New plan','plus','primary')}</div>`
  let main=''
  if(project){
   const tabs=[['tree','Rubric','tree'],['question','Questions','book',S.questions.length],['run','Runs','run',S.runs.length],['log','History','time']]
   main=`<div class="lead"><div><div class="row"><h1 class="wrap">${esc(S.name)}</h1>${pill(tag||'Draft',tag?'green':'amber')}${btn('edit-suite','Edit plan','edit','icon')}</div><div class="muted">${bindingButton()} Version #${rev} · ${S.questions.length} questions · ${new Set(S.questions.map(q=>q.topic)).size} topics</div></div><div class="plan-actions">${page==='tree'?btn('studio-rubric','Optimize rubric','layers'):page==='question'?btn('studio-draft','Generate questions','layers')+btn('add-question','Add question','plus','primary'):page==='run'?btn('add-run','Record score','plus','primary'):btn('delete-suite','Delete plan','trash','danger')}</div></div>
  <div class="tabs">${tabs.map(([k,t,z,n])=>`<button class="tab ${page===k?'selected':''}" data-act="page" data-id="${k}">${ic(z)}${t}${n!=null?'<span class="counter">'+n+'</span>':''}</button>`).join('')}</div>`
  }
- $('#content').innerHTML='<div id="stale" hidden class="stale note warn">Local data changed. Refresh before continuing. '+btn('refresh','Refresh')+'</div>'+main+(page==='studio'?studioPage():page==='models'?modelPage():page==='catalog'?libraryPage():page==='mcp'?connectPage():page==='bin'?trashPage():!S?empty('No plans yet','Create a plan above or import one from the sidebar. JSON.'):page==='tree'?tree():page==='question'?questions():page==='run'?records():logPage())
+ $('#content').innerHTML='<div id="stale" hidden class="stale note warn">Local data changed. Refresh before continuing. '+btn('refresh','Refresh')+'</div>'+main+(page==='rules'?sharedPage():page==='studio'?studioPage():page==='models'?modelPage():page==='catalog'?libraryPage():page==='mcp'?connectPage():page==='bin'?trashPage():!S?empty('No plans yet','Create a plan above or import one from the sidebar. JSON.'):page==='tree'?tree():page==='question'?questions():page==='run'?records():logPage())
  if(page==='question'&&S)rows()
  if(page==='catalog')fillLibrary()
 }
@@ -81,6 +81,9 @@ function tree(){
  <div class="stack"><div class="card pad"><h2>Score breakdown</h2><div class="row spread" style="margin-top:13px"><div class="num">${total} <small>/ 100 pts</small></div>${pill(ready?'Balanced':'Unbalanced',ready?'green':'amber')}</div>
  <div class="bar">${S.groups.map((v,i)=>`<i style="background:${palette[i%5]};flex:${sum(v.items)}"></i>`).join('')}</div>
  ${S.groups.map((v,i)=>`<div class="legend"><i style="background:${palette[i%5]}"></i><span class="wrap fill">${esc(v.name)}</span><b>${sum(v.items)} pts</b></div>`).join('')}</div>
+ <div class="card pad rule-side"><div class="row spread"><h2>Shared rules</h2>${btn('rule-plan','Link rules','plus','plain link')}</div>
+ <p>${rulePills(c)||'Link a rule to grade every question in this plan.'}</p>
+ ${btn('page','Manage shared rules','','plain link','rules')}</div>
  <div class="card pad score"><div class="row spread" style="margin:0 0 13px"><h2>Scoring rules</h2>${btn('edit-settings','Edit scoring rules','settings','icon')}</div>
  ${[['Pass mark',c.threshold+' pts'],['Rounds',c.rounds],['Minimum per criterion',c.minimum+' pts'],['Mean clarity',c.average+' pts'],['Minimum clarity',c.floor+' pts']].map(([k,v])=>`<div class="row spread"><small>${k}</small><b>${v}</b></div>`).join('')}
  <div class="rule"><div class="divider"></div><p>${esc(c.policy)}</p><h3 class="row shade">${ic('shield')}Independence check</h3><p>${esc(c.independence)}</p></div></div>
@@ -96,7 +99,7 @@ function rows(){
  const pages=Math.max(1,Math.ceil(arr.length/12))
  qpage=Math.max(0,Math.min(pages-1,qpage))
  $('#hits').textContent='Total '+arr.length+(arr.length===1?' question':' questions')
- $('#qlist').innerHTML=(arr.slice(qpage*12,qpage*12+12).map(t=>`<div class="q"><div class="row"><b class="mono">${esc(t.id)}</b>${pill(t.segment==='Core'?'Core':'Extended',t.segment==='Core'?'':'green')}<span class="muted fill wrap">${esc(t.topic)}</span>${btn('blind','Copy prompt','copy','icon',t.id)}${tools('question',t.id)}</div><p>${esc(t.prompt)}</p><details ${openQ?'open':''}><summary>Scoring guide</summary><div class="ref">${pill(t.label)}<p>${esc(t.rubric)}</p><small>${esc(walk(S.groups).filter(m=>t.criteria.includes(m.id)).map(m=>m.name).join(' · ')||'Separate check')}</small>${Object.keys(t.extra).length?'<details><summary>Extra fields</summary><pre>'+esc(JSON.stringify(t.extra,null,2))+'</pre></details>':''}</div></details></div>`).join('')||empty('No matching questions','Try different filters or add a question.'))+`<div class="row spread pager"><small>Page ${qpage+1} / ${pages} </small><div class="row"><button data-act="prev" ${qpage?'':'disabled'}>Previous</button><button data-act="next" ${qpage+1<pages?'':'disabled'}>Next</button></div></div>`
+ $('#qlist').innerHTML=(arr.slice(qpage*12,qpage*12+12).map(t=>`<div class="q"><div class="row"><b class="mono">${esc(t.id)}</b>${pill(t.segment==='Core'?'Core':'Extended',t.segment==='Core'?'':'green')}<span class="muted fill wrap">${esc(t.topic)}</span>${btn('blind','Copy prompt','copy','icon',t.id)}${tools('question',t.id)}</div><p>${esc(t.prompt)}</p><details ${openQ?'open':''}><summary>Scoring guide</summary><div class="ref">${pill(t.label)}<p>${esc(t.rubric)}</p>${rulePills(t)}<small>${esc(walk(S.groups).filter(m=>t.criteria.includes(m.id)).map(m=>m.name).join(' · ')||'Separate check')}</small>${Object.keys(t.extra).length?'<details><summary>Extra fields</summary><pre>'+esc(JSON.stringify(t.extra,null,2))+'</pre></details>':''}</div></details></div>`).join('')||empty('No matching questions','Try different filters or add a question.'))+`<div class="row spread pager"><small>Page ${qpage+1} / ${pages} </small><div class="row"><button data-act="prev" ${qpage?'':'disabled'}>Previous</button><button data-act="next" ${qpage+1<pages?'':'disabled'}>Next</button></div></div>`
 }
 function records(){
  return '<div class="note brief">Each round is saved separately. Open a report for individual ratings. Scores are for regression tracking only.</div><div class="card">'+(S.runs.map(r=>`<div class="entry"><div class="row"><h2 class="fill wrap">${esc(r.name)} · Round ${r.round}</h2><strong class="shade">${r.score} pts</strong>${r.detail?.runId?btn('evaluate','View report','run','plain link',r.detail.runId):tools('run',r.id)}</div><small>${esc(r.date)} ${esc(r.version)}</small><p class="wrap">${esc(r.note)}</p><details><summary>Score details</summary><pre>${esc(JSON.stringify(r.detail,null,2))}</pre></details></div>`).join('')||empty('No results yet','Run an evaluation or record a score with its supporting evidence.'))+'</div>'
@@ -167,8 +170,10 @@ function edit(kind,id,parent){
  if(kind==='settings')body=grid(...[['threshold','Pass mark per round'],['rounds','Rounds'],['minimum','Minimum score per criterion'],['average','Mean clarity'],['floor','Minimum clarity per response']].map(([k,l])=>input(k,l,'number')))+ta('policy','Additional requirements',3,false)+ta('independence','Independence check',3,false)+'<div class="note">These settings apply to the local plan. Existing snapshots stay unchanged.</div>'
  if(kind==='question')body=grid(add?input('id','Question ID','text','Q-'+Date.now().toString().slice(-6)):'<label>Question ID '+esc(id)+'</label>',sel('segment','Set',[['Core','Core'],['Extended','Extended']],'Extended'),input('topic','Topic name','text',query.t||currentNode()?.name||'Uncategorized'),input('label','Label or outcome','text','General'))+ta('prompt','Prompt shown to the skill',5)+ta('rubric','Scoring guide · Evaluator only',4)+'<label>Linked criteria</label><div class="checks">'+nodePaths(S.groups).map(([id,name])=>({id,name})).map(v=>`<label><input type="checkbox" value="${v.id}" name="criteria" ${(o.criteria||[query.c]).includes(v.id)?'checked':''}>${esc(v.name)}</label>`).join('')+'</div><details style="margin-top:14px"><summary>Extra grading fields</summary>'+ta('extra','JSON object',5,false)+'</details>'
  if(kind==='run')body=grid(input('name','Skill version or batch'),input('date','Date','date',new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)),input('round','Round','number',1),input('score','Score','number'),input('version','Rubric version','text','#'+rev))+ta('note','Notes and evidence',4,false)+ta('detail','Score details or evidence IDs · JSON object',4,false)
+ if(kind==='settings'||kind==='question')body+=rulePicker(o,kind==='settings'?'Apply to all questions in this plan.':'Apply to this question. Plan and category rules are inherited.')
  dialog((kind==='freeze'?'Save ':kind==='settings'?'Edit ':add?'New ':'Edit ')+names[kind].toLowerCase(),body,async f=>{
   let v=Object.fromEntries(f),move=v.move;delete v.move
+  if(kind==='settings'||kind==='question')v.ruleIds=f.getAll('ruleIds')
   if(kind==='suite'){
    const available=await api('skills')
    if(!v.skill||!available.some(x=>x.name===v.skill))throw Error('Select an available skill.')
@@ -195,6 +200,7 @@ async function copy(v){
  try{await navigator.clipboard.writeText(v);toast('Copied')}catch{dialog('Copy manually','<textarea readonly rows="10">'+esc(v)+'</textarea>')}
 }
 async function act(a,id,p){
+ if(a.startsWith('rule-'))return ruleAction(a,id)
  if(a.startsWith('studio-'))return studioAction(a,id)
  if(a.startsWith('skill-'))return libraryAction(a,id)
  if(a==='evaluate'){if(!id&&!activeEval)return act('page','studio');return showEvaluation(id)}
@@ -250,4 +256,8 @@ window.addEventListener('focus',async()=>{
  if(!S||modal.open||$('#association').open||$('#evaluation').open)return
  try{const latest=await api('list');if(JSON.stringify(latest)!==JSON.stringify(list)&&$('#stale'))$('#stale').hidden=false}catch{}
 })
-load().catch(e=>toast('Could not load local data. '+e.message))
+const initialView=new URLSearchParams(location.search)
+if(page==='studio'&&initialView.has('plan'))sid=initialView.get('plan')
+load().then(()=>{
+ if(page==='studio'&&sid===initialView.get('plan')&&initialView.get('run'))return showEvaluation(initialView.get('run'))
+}).catch(e=>toast('Could not load local data. '+e.message))
