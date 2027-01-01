@@ -4,7 +4,9 @@ from pathlib import Path
 import core
 from core import check
 
-HOME=Path.home()
+# Canonicalize the home itself (e.g. Windows short names or macOS /var).
+# Agent folders and files beneath it must still have no symlinks.
+HOME=Path.home().resolve()
 MAX=16*1024*1024
 MAIN='SKILL.md'
 TEXT={'.md','.py','.js','.ts','.mjs','.json','.yaml','.yml','.css','.txt','.toml','.sh','.ps1','.xml','.csv','.html','.rst'}

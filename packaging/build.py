@@ -29,6 +29,7 @@ def smoke(binary):
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as home:
+        home=str(Path(home).resolve())
         env=dict(os.environ,EVALDESK_HOME=home,EVALDESK_PORT=str(port),HOME=home,USERPROFILE=home)
         # Check TLS and the bundled CA files without contacting GitHub from CI.
         subprocess.run([binary,'--verify-update-tls'],env=env,cwd=home,timeout=45,check=True)
@@ -63,7 +64,8 @@ def smoke(binary):
             item=call('canvas',{'body':sample,'positions':[[0,0]]})
             assert call('skill?id='+item['id'])['body']==sample
             assert any(x['name']==item['id'] for x in call('library')['skills'])
-            call('sync',dict(item,action='apply',targets=['codex'],previous=[]))
+            result=call('sync',dict(item,action='apply',targets=['codex'],previous=[]))
+            assert any(r['id']=='codex' and r['state']=='synced' for r in result),result
             copy=Path(home)/'.codex/skills/test/SKILL.md'
             assert copy.read_bytes()==sample.encode()
             call('canvas',dict(item,body=sample+'Updated.'))

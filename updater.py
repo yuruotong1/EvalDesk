@@ -340,7 +340,9 @@ def run_package(store, record, origin, open_browser, timeout=35):
                         webbrowser.open(origin)
                     return child.wait()
                 time.sleep(.15)
-            raise RuntimeError('Updated app failed to start.')
+            if child.poll() is not None:
+                raise RuntimeError(f'Updated app exited during startup with code {child.returncode}.')
+            raise RuntimeError(f'Updated app did not confirm its version within {timeout} seconds.')
         finally:
             if child.poll() is None:
                 child.terminate()

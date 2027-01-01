@@ -6,6 +6,7 @@ import threading
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 import catalog
@@ -30,6 +31,13 @@ ASSETS = {
     '/mark.svg': ('mark.svg', 'image/svg+xml'),
 }
 SERVICE = 'evaldesk-skills-1'
+
+
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The loopback address is known. Avoid DNS during offline startup and updates.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -156,7 +164,7 @@ def serve(updates, open_browser):
     core.init()
     monitor.init()
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+        server = LocalServer(('127.0.0.1', PORT), Handler)
     except OSError:
         if open_browser:
             with urllib.request.urlopen(ORIGIN + '/api/health', timeout=3) as response:

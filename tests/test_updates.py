@@ -598,7 +598,7 @@ class PythonWorker(Local):
         record = store.read()['packages'][0]
         popen, children = subprocess.Popen, []
         def start(*args, **kwargs):
-            children.append(popen(*args, **kwargs, stdout=subprocess.DEVNULL))
+            children.append(popen(*args, **kwargs))
             return children[-1]
         def opened(url):
             self.assertEqual(url, origin)
@@ -614,7 +614,7 @@ class PythonWorker(Local):
              patch.object(subprocess, 'Popen', side_effect=start), \
              patch.object(installer, 'installation', return_value=app), \
              patch.object(updater.webbrowser, 'open', side_effect=opened) as browser:
-            updater.run_package(store, record, origin, True, timeout=12)
+            updater.run_package(store, record, origin, True)
         browser.assert_called_once_with(origin)
         self.assertEqual(len(children), 1)
         self.assertIsNotNone(children[0].poll())

@@ -1,14 +1,14 @@
 """Exercise the loopback web service with a temporary skills workspace."""
 import io,json,http.client,threading,unittest
 from unittest.mock import patch
-from http.server import ThreadingHTTPServer
 from test_canvas import Local,SAMPLE,POS
 import desk,core
 
 class Web(Local):
     def setUp(self):
         super().setUp()
-        self.http=ThreadingHTTPServer(('127.0.0.1',0),desk.Handler)
+        with patch('socket.getfqdn',side_effect=AssertionError('Loopback must work without DNS')):
+            self.http=desk.LocalServer(('127.0.0.1',0),desk.Handler)
         self.http.updates=desk.updater.Updates(channel='offline')
         self.port=self.http.server_port
         self.base='http://127.0.0.1:'+str(self.port)
