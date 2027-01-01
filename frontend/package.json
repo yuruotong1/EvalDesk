@@ -1,0 +1,21 @@
+{
+  "name": "evaldesk-skill-canvas",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --legal-comments=eof --outdir=../static --entry-names=canvas",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+     "@xyflow/react": "^12.9.3",
+     "@dagrejs/dagre": "^1.1.5",
+     "react": "^19.2.3",
+     "react-dom": "^19.2.3",
+     "lucide-react": "^0.562.0",
+     "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+     "esbuild": "^0.27.2"
+  }
+}

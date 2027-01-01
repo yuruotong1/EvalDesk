@@ -1,4 +1,50 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EvalDesk · Skill evaluations</title><link rel="stylesheet" href="/style.css"><link rel="icon" href="data:,"><link rel="stylesheet" href="/rules.css"><script defer src="/rules.js"></script><script defer src="/app.js"></script><link rel="stylesheet" href="/structure.css"><script defer src="/structure.js"></script><script defer src="/evaluate.js"></script><link rel="stylesheet" href="/evaluate.css"><script defer src="/catalog.js"></script><link rel="stylesheet" href="/catalog.css"><script defer src="/studio.js"></script><link rel="stylesheet" href="/studio.css"></head><body>
-<aside id="side"></aside><main><header id="head"></header><div id="content"></div></main>
-<dialog id="modal"><form id="edit"><div id="fields"></div><div id="error"></div><footer><button type="button" data-act="cancel">Cancel</button><button class="primary" id="save">Save</button></footer></form></dialog>
-<input type="file" id="skillUpload" accept=".md,.zip" hidden><dialog id="evaluation" aria-label="Evaluation"></dialog><dialog id="association" aria-label="Link questions"></dialog><input type="file" id="upload" hidden accept=".json"><div id="toast" role="status" hidden></div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Skills · EvalDesk</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/canvas.css">
+  <script defer src="/canvas.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="workspace">
+    <button id="cover" data-action="close-library" aria-label="Dismiss library" tabindex="-1"></button>
+    <aside id="library" aria-label="Skills library">
+      <div class="brand">
+        <img src="/mark.svg" width="34" height="34" alt=""><strong>EvalDesk</strong>
+        <button class="icon push" data-action="collapse" aria-label="Collapse library" title="Collapse library" data-icon="panel"></button>
+      </div>
+      <div class="filters">
+        <button class="primary full create-button" data-action="new"><span data-icon="add"></span>New skill</button>
+        <div class="row"><h2>Skills</h2><span id="count" class="count"></span>
+          <button class="icon push" data-action="refresh" id="refresh" aria-label="Refresh skills" title="Refresh skills" data-icon="refresh"></button>
+          <button class="icon" data-action="new-folder" title="New folder" aria-label="New folder" data-icon="folderPlus"></button>
+        </div>
+        <label class="field agent">
+          <span data-icon="monitor"></span>
+          <select id="agent" aria-label="Filter by agent"></select>
+          <span data-icon="down"></span>
+        </label>
+        <label class="field search"><span data-icon="search"></span><input type="search" id="search" placeholder="Search skills" aria-label="Search skills, descriptions and folders" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      </div>
+      <div id="drafts" hidden></div>
+      <nav id="tree" aria-label="Skill folders"></nav>
+      <div class="library-footer">
+        <button data-action="example" class="example"><span data-icon="flow"></span>View example<span data-icon="arrow" class="push"></span></button>
+        <button class="border" data-action="import"><span data-icon="upload"></span>Import skill</button>
+      </div>
+      <input id="upload" type="file" accept=".md,.zip" hidden>
+    </aside>
+    <main>
+      <button data-action="open-library" class="icon floating-library" title="Open library" aria-label="Open library" data-icon="panel"></button>
+      <div id="skill" aria-busy="true"><div class="empty">Opening your skills…</div></div>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" hidden role="status"></div>
+</body>
+</html>

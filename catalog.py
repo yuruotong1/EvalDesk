@@ -10,7 +10,8 @@ MAIN='SKILL.md'
 TEXT={'.md','.py','.js','.ts','.mjs','.json','.yaml','.yml','.css','.txt','.toml','.sh','.ps1','.xml','.csv','.html','.rst'}
 def digest(data):return hashlib.sha256(data).hexdigest()
 def roots():
-    return [('', 'Codex Personal',HOME/'.codex/skills'),
+    return [('canvas:', 'Canvas',core.HOME.resolve()/'flow-skills'),
+        ('', 'Codex Personal',HOME/'.codex/skills'),
         ('chatgpt:', 'ChatGPT snapshot',core.HOME.resolve()/'chatgpt-snapshots'),
         ('claude:', 'Claude',HOME/'.claude/skills'),
         ('wb:', 'WorkBuddy',HOME/'.workbuddy/skills'),
@@ -91,11 +92,21 @@ def read_file(path,limit):
     check(path.stat().st_size<=limit,'File exceeds size limit')
     return path.read_bytes()
 def metadata(body,attr):
-    if not body.startswith('---'):return ''
-    top=body.split('---',2)
-    if len(top)!=3:return ''
-    match=re.search('^'+attr+r':\s*([^\n]+)',top[1],re.M)
-    return match[1].strip().strip(chr(34)+chr(39))[:300] if match else ''
+    lines=body.splitlines()
+    if len(lines)<3 or lines[0].strip()!='---':return ''
+    end=next((i for i,line in enumerate(lines[1:],1) if line.rstrip() in ('---','...')),0)
+    for i in range(1,end):
+        match=re.match(re.escape(attr)+r':[ \t]*(.*)',lines[i])
+        if not match:continue
+        value=match[1].strip()
+        if not value or re.fullmatch(r'[|>][+-]?',value):
+            chunks=[]
+            for line in lines[i+1:end]:
+                if line.strip() and not line.startswith((' ','\t')):break
+                if line.strip():chunks.append(line.strip())
+            value=' '.join(chunks)
+        return value.strip(chr(34)+chr(39))[:450]
+    return ''
 def decode(data):
     check(0<len(data)<=120000,'Select a nonempty skill file up to 120 KB')
     body=data.decode('utf-8-sig')
@@ -105,9 +116,8 @@ def describe(key,source,data,default):
     body=decode(data)
     title=metadata(body,'name') or default
     heading=re.search(r'^# +(.{1,100})$',body,re.M)
-    aliases={}
     note=url=''
-    keywords=aliases.get(title,'')
+    keywords=''
     if key.startswith('chatgpt:'):
         if heading:title=heading[1].strip()
         path=core.HOME.resolve()/'chatgpt-snapshots'/default/'.source.json'
@@ -118,6 +128,7 @@ def describe(key,source,data,default):
                 keywords+=' '+str(meta.get('keywords',''))[:300]
                 if re.fullmatch('https://chatgpt.com/c/[a-f0-9-]{36}',str(meta.get('url'))):url=meta['url']
         except (OSError,ValueError):pass
+    if key.startswith('canvas:') and heading:title=heading[1].strip()
     return dict(name=key,title=title,source=source,digest=digest(data),
         keywords=keywords+' '+(heading[1] if heading else ''),sourceNote=note,sourceURL=url,
         description=metadata(body,'description'),version=metadata(body,'version'),
@@ -217,7 +228,7 @@ def export(key):
             for k,f in local_files(resolve(key)[1]):z.writestr(root+'/'+k,read_file(f,MAX*3))
     return buf.getvalue()
 
-# Folder membership is independent of files, agent availability and scheme bindings.
+# Folders only change the local catalog. They never move source files.
 FAMILY_NAMES={'notion':'Notion','canva':'Canva','google-drive':'Google Workspace',
     'cloud-environment':'Cloud','openai-templates':'Templates','pages':'Pages',
     'sites':'Sites','work-pets':'Desktop pets','spreadsheets':'Spreadsheets',
@@ -236,13 +247,24 @@ def family(skill):
 def library(req=None):
     items=installed()
     defaults={}
+    # Namespaced skills often ship together. Never group two copies of
+    # the same file into a family based on the duplicate alone.
+    families={}
+    for s in items:
+        t=s['title'].casefold()
+        prefix=t.split('-',1)[0]
+        if re.fullmatch('[a-z][a-z0-9_]{2,35}',prefix):
+            families.setdefault(prefix,set()).add(t)
     for s in items:
         src=s['source']
         s['agent']=('claude' if src.startswith('Claude') else 'workbuddy' if src.startswith(('WorkBuddy','CodeBuddy'))
-                    else 'shared' if s['name'].startswith(('import:','agent:')) else 'codex')
+                    else 'shared' if s['name'].startswith(('import:','agent:','canvas:')) else 'codex')
         key=family(s)
+        prefix=s['title'].casefold().split('-',1)[0]
+        if not key and len(families.get(prefix,()))>=2:key=prefix
+        if s['name'].startswith('canvas:'):key='canvas'
         s['folder']='auto:'+key if key else ''
-        if key:defaults[s['folder']]=FAMILY_NAMES[key]
+        if key:defaults[s['folder']]='My skills' if key=='canvas' else FAMILY_NAMES.get(key,key)
     with core.connect(req is not None) as db:
         row=db.execute('SELECT revision,body FROM skill_library WHERE id=1').fetchone()
         rev,state=(row[0],json.loads(row[1])) if row else (0,dict(labels={},moves={}))

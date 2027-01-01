@@ -17,3 +17,6 @@ skill-backups/
 /build/
 /release/
 *.spec
+node_modules/
+flow-skills/
+archived-flows/

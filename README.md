@@ -1,105 +1,110 @@
-# EvalDesk
+# EvalDesk Skills
 
-EvalDesk is a local workspace for testing changes to AI skills. Build a weighted rubric, link questions to criteria, and compare runs against a saved version of the plan.
+Design a skill on a canvas, give its Markdown to an agent, then compare the reported steps with the plan.
 
-![EvalDesk rubric with categories, linked questions and scores](docs/rubric.png)
+**Source preview.** This branch focuses on the Skills library, the workflow editor and the execution monitor. The previous evaluation workspace and MCP server remain available in the [1.x releases](https://github.com/yuruotong1/EvalDesk/releases). Existing evaluation data stays on disk.
 
-## Download
+## Quick start
 
-Choose a [portable release](https://github.com/yuruotong1/EvalDesk/releases/latest) for macOS (Apple silicon or Intel), Windows x64 or Linux x64. Extract the archive and launch **EvalDesk** on macOS, **EvalDesk.exe** on Windows or `./EvalDesk` on Linux. Python is bundled. The builds have no verified publisher signature or Apple notarization.
+From the repository root, run the following command with Python 3.10 or newer.
 
-## Run from source
-
-Use Python 3.9 or later. The web app and its local SQLite store use the Python standard library.
-
-```sh
-git clone https://github.com/yuruotong1/EvalDesk.git
-cd EvalDesk
+~~~sh
 python3 -B desk.py --open
-```
+~~~
 
-Open [127.0.0.1:18767](http://127.0.0.1:18767) if the browser does not launch. Press Ctrl+C to stop the server. The two sample plans use fictional notices. No model account is required to edit them.
+On Windows, use `py -3 -B desk.py --open`. The app opens [the local workspace](http://127.0.0.1:18767/) in your browser. Keep the terminal open and press Ctrl+C to stop. The frontend is included. No model or API key is needed.
 
-1. Open **Review short notices**. Expand **Accuracy** and click a criterion to see its questions.
-2. Open **Skills** and import [the example skill](examples/notice-review/SKILL.md). You can also choose a local skill. A standalone skill gets its own folder.
-3. Return to the sample plan and click **Link skill**. Save a snapshot before making changes.
-4. Use **Record score** for a manual run, or **AI Studio** to choose an installed agent. Check the scope and estimated usage before starting.
-5. In **Runs**, inspect individual ratings and compare the lowest round across revisions. The [workflow guide](static/article.html) explains how to build a regression set.
+## Try it
 
-## Shared rules
+1. Open [the example](http://127.0.0.1:18767/?example=1). The first step gathers release notes. Two checks can run in parallel. The last step waits for both.
+2. Click **Monitor** and **Try sample result**. The example uses a synthetic response and does not run an agent. Click a step to see the matching line. **Edit this step** returns to its instruction.
+3. Choose **New skill** to start with a blank, sequential or parallel template. Click the skill title to edit its description and machine-readable ID.
+4. Use the sidebar to search, organize or import skills. Existing skill files are read-only. **Make editable copy** starts a local draft. Check the extracted steps when adapting older documents. A general document outline shows reading order only, and an editable copy contains the selected workflow text. Original scripts and files stay with the source skill.
+5. Click **Save skill** to persist a skill and its positions. A draft belongs to the current browser tab. Save before closing it. The menu beside Save lets you download SKILL.md, make a copy or archive a saved canvas skill.
 
-Open **Shared rules** in the sidebar and choose **New rule**. Give the requirement a name and write the grading instructions once. To reuse it, open a plan and choose **Link rules** for all questions, or edit a category, criterion or question and expand **Shared rules**. You can also create a rule directly in the picker.
+## A small Markdown format
 
-Category rules apply to descendants. The grader receives each linked rule once per question, including its scope. Shared rules do not create extra points or appear in the task sent to the skill. The library lists the plans and items that use each rule.
+Each step has a numbered heading, a line of prerequisite numbers and a short instruction. Chinese and English headings are supported. The canvas uses the actual links for numbering and keeps coordinates out of the instructions.
 
-An edit saves a new revision of every linked plan. Runs in progress and historical results keep their original rules. Unlink a rule before deleting it. Exported plans include the text of linked rules. When restoring or importing an older definition, EvalDesk preserves it as a separate rule if the current version differs.
+~~~markdown
+---
+name: check-a-draft
+description: "Use this to review a short article before publication."
+---
 
-## How scores work
+<!-- skill-flow:v1 -->
 
-The scorecard counts each question once across all rounds. Filter by status or expand a question for its round scores and grading reasons. A question passes when all rounds pass. Its score is the lowest graded round, weighted by the applicable criteria. Standalone checks have no points. Provisional scores use the criteria graded so far. During optimization, use the version selector to compare revisions with the original.
+# Check a draft
 
-Only leaf criteria carry weight. The rubric must total 100 points and every weighted criterion needs a question. A criterion earns its weight multiplied by its mean rating divided by 100. Minimums, required checks and confirmed critical issues can block a pass even when the total is high enough. Criteria with “clarity” in the name use the configured clarity thresholds.
+Wait for all prerequisites. Independent steps can run in parallel.
 
-High-priority subjective deductions go to the reviewer for confirmation. Dismissing a false positive keeps the original rating in the report. An independent check looks for instructions tailored to the test. A confirmed violation caps the score at 59. Automated grades are estimates. EvalDesk does not publish your skills.
+## 1. Read the draft
+> After: none
 
-### Review writing preferences
+Identify the claim and the intended audience.
 
-Edit a category or criterion in **Rubric** and choose **Grading type**. A child inherits the parent setting. A question can override its criteria or follow each one for mixed requests. Unspecified roots keep the existing subjective review behavior.
+## 2. Check the facts
+> After: 1
+> Expected output: Source notes
 
-- **Objective** uses the score and required checks directly, even in a high-priority category. It skips manual review and style preferences.
-- **Subjective** lets the grader consider personal preferences for the same plan, skill and criterion. Explicit requirements take precedence. Low-priority deductions are scored automatically.
-- For a high-priority text deduction, open **Review findings → Compare A/B**. This sends the prompt, response, criterion and scoring guide to the run's provider for an alternative. Model charges may apply. The pair is saved locally in random order. Select a response to preview the decision, then **Save choice**. Selecting the original removes that deduction. Selecting the rewrite confirms a critical issue and fails the round. **Review directly** keeps the previous controls available without calling a model.
+List any claims that lack a source.
 
-Edit the suggested preference or uncheck **Remember** before saving. **Rubric → Review preferences → Manage** shows votes, allows manual entries and can forget a preference. New runs take a snapshot of up to 24 preferences per criterion, including the eight most recent and then frequently chosen ones. Only matching subjective criteria receive these short notes and counts in the grading prompt. The answering model gets no preference history. Preferences stay separate from exported plans. Forgetting a preference leaves existing runs and their saved comparisons intact.
+## 3. Check the wording
+> After: 1 | Background
 
-## Agents and editing
+Flag phrases that might confuse the audience.
 
-The app can invoke Codex, Claude Code or CodeBuddy via a locally installed and authenticated CLI. Compatibility depends on the installed CLI version. Claude and CodeBuddy support is experimental. The runner evaluates the text of SKILL.md. It does not run the skill’s bundled scripts or verify a full document rendering.
+## 4. Deliver the review
+> After: 2, 3
 
-**Edit in chat** can link a skill to an existing conversation. Local Codex navigation uses macOS. ChatGPT and Claude links open in a browser. WorkBuddy supports copying instructions. Opening a chat does not send messages or upload files.
+Combine the two checks in one short reply.
+~~~
 
-## AI Studio
+Omitting a prerequisite line uses the previous step by default. Use “none” for an independent starting step. **Run in background** allows unrelated work to continue. Every downstream step with an incoming link waits for its input. These instructions describe the requested scheduling to the agent. The agent controls actual execution.
 
-Add an OpenAI-compatible Chat Completions endpoint in **Models**. Enter its base URL and optional API key. Click **Fetch models** to load the provider catalog, filter by name and select several models at once. The bulk checkbox applies to the current filter. **Save** updates the list shared by AI Studio and evaluation runs. Use **Edit model IDs manually** if the provider has no compatible model list. Catalog entries may need additional permissions or a different API. Use HTTPS or a loopback HTTP server. **Test connection** sends a short message. Keys stay in a private, unencrypted `model-profiles.json` file in the local data directory. Exclude this file from backups you share.
+To link steps, drag a bottom dot to another step’s top dot, or choose **Edit links**. Select a line to disconnect it. Deleting a step reconnects the surrounding steps. **Undo**, **Redo**, **Auto arrange** and **Fit workflow** are available on the canvas. Moving cards alone changes the layout. The shortcuts are Command/Ctrl-S to save on the canvas, Command/Ctrl-Z to undo, Shift-Command/Ctrl-Z to redo and Escape to close a panel.
 
-Use **Default model** in **Models** to select a model or installed agent once for all plans in this browser.
+## Understand the monitor
 
-Open a plan and choose **Rubric → Optimize rubric** to review proposed changes to categories and weights. Existing IDs, question links and priority levels are preserved. Under **Questions → Generate questions**, choose the scoring area and count, then select drafts to add. These requests send skill text, scoring criteria, topic counts and recent scores to the selected provider.
+- **Paste AI result** works locally. Select **Map to steps** to inspect an existing response. **Copy skill with receipt format** adds a short request to report step statuses at the end of a reply. Paste that text and the task into your chosen chat. Return the reply to the monitor.
+- **Start & copy instructions** creates a local listener for one workflow version. Paste the copied instructions and task into a trusted agent on this computer that can run the included loopback command. The page updates as reports arrive. This button does not execute the skill or read conversations. A remote agent without access to your computer can use text receipts instead.
+- Text reports use one line per step. Write the step number and state in double brackets. A short explanation may follow.
 
-In **AI Studio**, select the plan. **Evaluate once** runs all configured rounds. **Optimize until passed** uses the same requirements and allows one to five rewrites. EvalDesk measures the original first and fully retests each candidate. Rewrites use aggregate results. Critical subjective findings require your decision. When the plan passes and meets the target, review the diff before updating the original local SKILL.md. Originals are backed up under `skill-backups/`. Imported and managed skills support candidate download only. Scoring a copy never publishes it.
+~~~text
+[[1:done]] Read the brief.
+[[2:running]]
+[[3:skipped]] The user excluded this check.
+[[4:failed]] The source file was unavailable.
+~~~
 
-If a grading or independence response is malformed, EvalDesk retries that request after one second and again after two seconds. The original answer and completed grades are preserved. After three invalid responses the run pauses. Call estimates exclude retries, which may incur provider charges.
+**Done**, **Skipped**, **Failed** and **Running** describe what was reported. The agent can be mistaken. **Possible** marks a text match from a distinctive phrase, title, or optional expected output. **Unconfirmed** means the response does not establish the state. A missing report cannot establish a skipped step.
 
-## MCP
+Overlapping reports and late prerequisites are shown for live runs. Reports can arrive late or out of order. Inspect the timeline before revising the skill. A live run closes when every step has a final status, when you select **Stop listening**, or after 12 hours. **Recent runs** lists local reports for this exact skill version. Changes to titles, instructions, prerequisites or expected outputs give a different version. Repositioning cards does not.
 
-Open **MCP setup** and copy the single **Full access** configuration into a trusted local stdio client. Reconnect and use `EvoDesk` followed by a space and a request in a connected chat. The name helps the agent select the tools. It does not connect a web chat to your computer by itself.
+## Local data
 
-- `EvoDesk List my skills and identify any missing evaluation plans.`
-- `EvoDesk Draft five edge cases for the Review short notices plan. Show them before saving.`
-- `EvoDesk Add three distinct questions to Review short notices and link them to scoring criteria.`
-- `EvoDesk Evaluate Review short notices using Codex. Show me the scope first.`
-- `EvoDesk Show the current progress and explain any points lost in the last completed run.`
+This build serves the UI and all dependencies from the loopback interface. No model calls, external scripts, analytics, evaluation plans or background conversation scans are used. Actions such as copying instructions, exporting files and opening an explicitly selected agent link are user-controlled. Inspect the contents before sharing.
 
-The chat agent drafts questions. The bridge reads skill definitions, manages plans, criteria, questions and runs, and supports snapshots, deletion and version recovery. Keep this connection away from the agent answering questions because it can read grading guides. Existing clients retain their previous scope until reconfigured.
+Set `EVALDESK_HOME` to choose a data folder and `EVALDESK_PORT` to use another port. The default data folders are
 
-Keep the web service running for evaluation commands. Link a skill first, then use `evaluation_status` for readiness, revision, digest and agents. With permission to use the selected provider, `start_evaluation` starts the run. Use the returned job ID with `evaluation_status` or `control_evaluation` to check progress, pause, resume or cancel a paused run. Review critical findings personally in the app.
+- macOS — `~/Library/Application Support/EvalDeskCommunity`
+- Windows — `%LOCALAPPDATA%\EvalDeskCommunity`
+- Linux — `$XDG_DATA_HOME/evaldesk-community` or `~/.local/share/evaldesk-community`
 
-## Privacy and storage
+Saved copies use `flow-skills`, archived copies use `archived-flows` and imported files use `library`. The local database holds folders, optional chat links, and live report history. Existing unrelated data is left in place. A linked Codex chat can be chosen from its local title index when you open the link dialog.
 
-- Bind only to the local loopback interface. The app has no multi-user authentication. Never expose the port publicly.
-- The library discovers skill files in local agent folders and projects under `~/Documents/{ChatGPT,Codex,Claude,WorkBuddy,CodeBuddy}`. Save a project skill as `skills/<name>/SKILL.md`. Return to Skills or click Refresh to rescan local files. Cloud-only skills must be exported and imported. The chat picker reads recent titles and IDs from the local Codex index. Links, imported skills, snapshots, and results belong to your local installation.
-- New installs store data in `~/Library/Application Support/EvalDeskCommunity` on macOS, `%LOCALAPPDATA%\EvalDeskCommunity` on Windows and `$XDG_DATA_HOME/evaldesk-community` (default `~/.local/share/evaldesk-community`) on Linux. Existing databases keep their original location. Set `EVALDESK_HOME` to use a different directory and `EVALDESK_PORT` to choose another port. Keep the data folder outside the repository.
-- Automated evaluation sends the skill text, prompts, responses and scoring information to the selected provider across separate calls. This may consume paid quota. Review all content, CLI permissions, exports and MCP clients before using sensitive data. Use only trusted skills and an isolated environment.
-- Stop the server before backing up the data directory. A plan export includes its questions, rubrics and result summaries. Per-question run data stays in the local database.
+Pasted results stay in the current editor memory. Live reports store step titles, status changes, timestamps and any short notes sent by the reporting client. The per-run token authorizes reports to that run only. Keep it private. The plain skill download never includes the live token, report history, or card positions.
 
 ## Development
 
-```sh
+The canvas uses [React Flow](https://github.com/xyflow/xyflow) and [Dagre](https://github.com/dagrejs/dagre). Run the service tests from the repository root. To edit the frontend, use Node.js and pnpm in the frontend directory.
+
+~~~sh
 python3 -B -m unittest discover -s tests
-```
+cd frontend
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run build
+~~~
 
-Tests use temporary databases and simulated model responses. The optional MCP integration test needs the Python `mcp` package. No live model calls are required.
-
-## License
-
-[MIT](LICENSE)
+Distributed under the MIT license. See LICENSE and THIRD-PARTY-NOTICES.txt.
