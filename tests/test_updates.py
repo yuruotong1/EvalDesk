@@ -579,6 +579,7 @@ class PythonWorker(Local):
         files = {}
         with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as z:
             for name in ('core.py', 'desk.py', 'updater.py', 'releases.py', 'installer.py', 'catalog.py',
+                         'phone.py', 'web.py', 'static/phone.html', 'static/phone.js', 'static/phone.css',
                          'dispatch.py', 'canvas_store.py', 'skill_chat.py', 'skill_sync.py', 'monitor.py',
                          'outline_reader.py', 'static/index.html', 'static/updates.js', 'static/app.js',
                          'static/canvas.css', 'static/canvas.js', 'static/style.css', 'static/mark.svg',

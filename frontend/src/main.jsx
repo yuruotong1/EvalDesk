@@ -7,6 +7,7 @@ import { DEMO,MAGIC,checkDoc,edit,index,insert,layout,link,makeStep,markdown,ord
 import {Canvas} from './graph.jsx'
 import {Inspector,Details,Source} from './editor.jsx'
 import {Monitor} from './monitor.jsx'
+import {Phone} from './phone.jsx'
 import {AgentPlan} from './agents.jsx'
 import {AGENT_MARKER} from './delegation.js'
 import {SyncDialog,syncIssue,syncMessage} from './sync.jsx'
@@ -247,6 +248,7 @@ function Designer({entry}){
     <p title={doc.description}>{doc.description||doc.name}</p>
    </div>
    <div className="row top-actions">
+     <Phone {...{api,doc,canMonitor,edited}} origin={raw?.name||entry.slot||'example'}/>
      {editable&&<button className={'border sync-trigger'+(issue?' warning':links.length?' enabled':'')}
        onClick={()=>setShowSync(true)} aria-haspopup="dialog" aria-label="Sync to agents"
        title={issue?'Review sync issues':links.length?'Auto-sync on save · '+links.map(r=>r.label).join(', '):'Sync to local agents'}>

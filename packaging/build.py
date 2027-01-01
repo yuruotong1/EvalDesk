@@ -24,7 +24,15 @@ BINARY = 'EvalDesk.exe' if os.name == 'nt' else 'EvalDesk'
 
 ASSETS=('index.html','app.js','updates.js','style.css','canvas.css','canvas.js','mark.svg')
 
+PHONE_ASSETS=('phone.html','phone.css','phone.js')
+
 def smoke(binary):
+    # Phone-only files must be in every binary, without opening a LAN port in CI.
+    from PyInstaller.archive.readers import CArchiveReader
+    bundle=CArchiveReader(str(binary))
+    paths={path.replace('\\','/'):path for path in bundle.toc}
+    for name in PHONE_ASSETS:
+        assert bundle.extract(paths['static/'+name])==(ROOT/'static'/name).read_bytes()
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
@@ -51,6 +59,7 @@ def smoke(binary):
                 except OSError:pass
                 time.sleep(.15)
             else:raise RuntimeError('App timed out')
+            assert call('phone')=={'active':False}
             updates=call('updates')
             assert updates['version']==VERSION and updates['channel']=='offline'
             for name in ASSETS:
@@ -100,7 +109,7 @@ def build():
     os.chdir(ROOT)
     subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onefile','--noupx',
                     '--add-data','packaging/VERSION:packaging','--collect-data','certifi',
-                    '--name','EvalDesk','--paths',str(ROOT),*[arg for name in ASSETS for arg in ('--add-data','static/'+name+':static')],
+                    '--name','EvalDesk','--paths',str(ROOT),*[arg for name in ASSETS+PHONE_ASSETS for arg in ('--add-data','static/'+name+':static')],
                     'packaging/launcher.py'],check=True)
     with tempfile.TemporaryDirectory() as folder:
         src=Path(folder)/'EvalDesk'

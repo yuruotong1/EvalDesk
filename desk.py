@@ -5,8 +5,6 @@ import sys
 import threading
 import urllib.request
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 import catalog
@@ -15,6 +13,8 @@ import monitor
 import core
 import skill_chat
 import updater
+import phone
+import web
 from core import check
 from outline_reader import extract
 
@@ -33,38 +33,17 @@ ASSETS = {
 SERVICE = 'evaldesk-skills-1'
 
 
-class LocalServer(ThreadingHTTPServer):
-    def server_bind(self):
-        # The loopback address is known. Avoid DNS during offline startup and updates.
-        TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address
+class LocalServer(web.Server):
+    def __init__(self, *args, **kwargs):
+        self.phone = phone.Share()
+        super().__init__(*args, **kwargs)
+
+    def server_close(self):
+        self.phone.close()
+        super().server_close()
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def reply(self, data, mime='application/json', code=200):
-        if not isinstance(data, bytes):
-            data = core.js(data).encode('utf-8')
-        self.send_response(code)
-        for k, v in {
-            'Content-Type': mime + ('; charset=utf-8' if mime != 'application/zip' else ''),
-            'Content-Length': str(len(data)),
-            'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-            'X-Frame-Options': 'DENY',
-            'Cross-Origin-Resource-Policy': 'same-origin',
-            'Referrer-Policy': 'no-referrer',
-            'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
-        }.items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(data)
-
-    def error(self, message, code=400):
-        self.reply({'error': message}, code=code)
-
+class Handler(web.Response):
     def post(self, path, query):
         if path == '/api/progress':
             check(self.headers.get_content_type() == 'application/json', 'Invalid request type')
@@ -74,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
             check(isinstance(data,dict),'Invalid event.')
             return self.reply(monitor.event(data,self.headers.get('X-Flow-Token')))
         if path not in ('/api/skill-import','/api/library','/api/skill-chat','/api/preview',
-                        '/api/canvas','/api/archive','/api/monitor','/api/sync','/api/updates'):
+                        '/api/canvas','/api/archive','/api/monitor','/api/sync','/api/updates','/api/phone'):
             return self.error('Not found', 404)
         check(self.headers.get('Origin') == ORIGIN and self.headers.get('X-EvalDesk') == '1', 'Invalid request origin')
         size = int(self.headers.get('Content-Length', '0'))
@@ -90,6 +69,8 @@ class Handler(BaseHTTPRequestHandler):
         check(isinstance(data, dict), 'Invalid request')
         if path == '/api/updates':
             return self.reply(self.server.updates.command(data))
+        if path == '/api/phone':
+            return self.reply(self.server.phone.command(data))
         if path == '/api/canvas':
             return self.reply(canvas_store.save(data))
         if path == '/api/sync':
@@ -125,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'service': SERVICE})
         if path == '/api/updates':
             return self.reply(self.server.updates.status())
+        if path == '/api/phone':
+            return self.reply(self.server.phone.status())
         if path == '/api/library':
             return self.reply(catalog.library())
         if path == '/api/monitor':

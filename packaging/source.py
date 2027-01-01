@@ -12,9 +12,10 @@ import installer
 VERSION = (ROOT / 'packaging/VERSION').read_text('ascii').strip()
 FILES = (
     'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'README.md',
-    'core.py', 'desk.py', 'canvas_store.py', 'catalog.py', 'dispatch.py', 'monitor.py',
+    'core.py', 'desk.py', 'web.py', 'phone.py', 'canvas_store.py', 'catalog.py', 'dispatch.py', 'monitor.py',
     'outline_reader.py', 'skill_chat.py', 'skill_sync.py', 'updater.py', 'releases.py', 'installer.py',
     'static/app.js', 'static/updates.js', 'static/canvas.js', 'static/canvas.css',
+    'static/phone.html', 'static/phone.css', 'static/phone.js',
     'static/index.html', 'static/style.css', 'static/mark.svg',
     'packaging/VERSION', 'packaging/source.py', 'packaging/START-HERE.txt',
     'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/pnpm-workspace.yaml',

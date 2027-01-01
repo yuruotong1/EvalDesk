@@ -135,3 +135,22 @@ def event(data,token):
         db.execute("UPDATE flow_runs SET events=?,closed=?,token=? WHERE id=?",
                    (core.js(entries),int(final),'' if final else token,r['id']))
         return {'accepted':True,'finished':final}
+
+
+def phone_progress(scope, steps):
+    """Project only the newest run's states for the exact shared workflow."""
+    with core.connect() as db:
+        row = db.execute('SELECT created,closed,events FROM flow_runs WHERE scope=? ORDER BY rowid DESC LIMIT 1',
+                         (scope,)).fetchone()
+    if not row:
+        return None
+    states = {e['step']: e['status'] for e in json.loads(row['events'])
+              if e['status'] in ('assigned', *ALLOWED)}
+    live = active(row)
+    ready = set(dispatch.ready(steps, states)) if live else set()
+    statuses = []
+    for node in steps:
+        n = node['step']
+        status = states.get(n, 'ready' if n in ready else 'waiting')
+        statuses.append(status if live or status in TERMINAL else 'stopped')
+    return dict(active=live, created=row['created'], statuses=statuses)

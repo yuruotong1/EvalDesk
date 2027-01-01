@@ -65,6 +65,17 @@ class Web(Local):
         self.call('/api/preview',{'body':'x'*120001},code=400)
         self.call('/api/skill?id=system:example',code=400)
 
+    def test_phone_is_opt_in_and_desktop_only(self):
+        self.assertEqual(self.call('/api/phone'), {'active':False})
+        self.call('/api/phone', {'action':'start'}, {}, 400)
+        self.call('/api/phone', {'action':'start'}, {'Origin':'https://example.com', 'X-EvalDesk':'1'}, 403)
+        self.call('/api/phone', {'action':'start', 'address':'0.0.0.0'}, code=400)
+        self.call('/api/phone', {'action':'unknown'}, code=400)
+        self.assertIsNone(self.http.phone.server)
+        for path in ('/phone.html','/phone.css','/phone.js','/pair','/view'):
+            self.call(path, code=404)
+        self.assertEqual(self.call('/api/phone', {'action':'stop'}), {'active':False})
+
     def test_local_update_controls(self):
         status=self.call('/api/updates')
         self.assertEqual(status['version'],desk.updater.VERSION)

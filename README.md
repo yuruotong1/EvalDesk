@@ -37,6 +37,18 @@ Git checkouts run your working tree by default. Add `--auto-update` to opt in fo
 5. Click **Save skill** to persist a skill and its positions. A draft belongs to the current browser tab. Save before closing it. The menu beside Save lets you download SKILL.md, make a copy or archive a saved canvas skill.
 6. Click **Sync**, select the agents you use and choose **Enable sync**. Each save updates those destinations.
 
+## View a workflow on your phone
+
+1. Connect your phone and computer to the same trusted private Wi-Fi. Keep the computer awake and EvalDesk running.
+2. Open a canvas skill or the example. Click **Phone** in the upper right. Check the title. By default the phone sees the step titles, dependencies, background flags and the latest run's status for this version. Enable **Include step instructions and expected outputs** only if you want to share that additional text.
+3. Click **Show QR code** and scan it with the phone's camera within five minutes. Alternatively, enter the displayed address in the phone browser and type the eight-digit code. The QR code is generated on the computer. One browser session can pair. Five incorrect attempts close the listener.
+4. Follow the steps in the phone's vertical list. **Monitor** on the computer can start a live run before or after pairing. Status updates every few seconds. Pasted answers and sample results stay in the desktop browser. Changes to the workflow require a new share.
+5. Click **Phone → Stop sharing** to disconnect. Closing the dialog leaves sharing active. It ends automatically 30 minutes after pairing or when EvalDesk exits or restarts. Pair again if you close the phone tab or its network address changes.
+
+**Use only on trusted Wi-Fi.** The temporary phone site uses unencrypted HTTP. Anyone able to intercept traffic could see the shared information or pairing credentials. Keep secrets out of shared text and avoid guest or public Wi-Fi, router port forwarding and public tunnels. The viewer has no controls for editing, syncing, updates, starting agents or reporting progress. It cannot browse files, other skills, chats, run notes or tokens.
+
+If scanning fails, try the displayed address and code in Safari or Chrome. If the page will not open, check that both devices can reach each other and that EvalDesk has local network access. With multiple adapters or a VPN, open **Computer address** before sharing and enter the computer's Wi-Fi IPv4 address. On macOS, find it in **System Settings → Wi-Fi → Details → TCP/IP**. A guest network with device isolation will block this connection.
+
 ## Delegate one step per subagent
 
 New canvas skills and the example have **Subagents → One subagent per step** enabled. To upgrade an older skill, turn it on and save. To restore the original execution mode, turn it off and save. An existing agent file first needs an editable canvas copy.
@@ -155,7 +167,7 @@ Overlapping reports and late prerequisites are shown for live runs. Reports can 
 
 ## Local data
 
-This build serves the UI and all dependencies from the loopback interface. The update service contacts GitHub as described above. No model calls, external scripts, analytics, evaluation plans or background conversation scans are used. Actions such as copying instructions, exporting files and opening an explicitly selected agent link are user-controlled. Inspect the contents before sharing.
+The editor and its APIs stay on the loopback interface. Only **Show QR code** opens a separate read-only listener on a single private IPv4 address and a temporary port. Sharing is off at every startup. The update service contacts GitHub as described above. No model calls, external scripts, analytics, evaluation plans or background conversation scans are used. Actions such as copying instructions, exporting files and opening an explicitly selected agent link are user-controlled. Inspect the contents before sharing.
 
 Set `EVALDESK_HOME` to choose a data folder and `EVALDESK_PORT` to use another port. The default data folders are
 

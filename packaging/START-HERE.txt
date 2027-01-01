@@ -11,6 +11,17 @@ EvalDesk Skills
 如果下载了对应平台的独立程序，可直接运行 EvalDesk.exe（Windows）或 ./EvalDesk（macOS / Linux）。
 使用时保留终端，浏览器会打开 http://127.0.0.1:18767/ 。按 Ctrl+C 退出。
 
+手机查看
+让电脑和手机连上同一个可信的 Wi-Fi。保持电脑唤醒、EvalDesk 运行。
+在电脑上打开画布技能或示例，点右上角 Phone → Show QR code，5 分钟内用手机相机扫码。
+也可以在手机浏览器中输入电脑上显示的网址，再输入 8 位配对码。每次只允许一个浏览器配对。
+手机默认只读，显示步骤名称、依赖关系、后台标记和对应版本的最新运行状态。勾选 Include step instructions and expected outputs 才会分享步骤正文和预期输出。
+在电脑的 Monitor 启动实时任务，手机会自动刷新进度。粘贴的结果、示例结果和之后的编辑只保留在电脑上。要看修改后的版本，请重新分享。
+点 Phone → Stop sharing 随时断开。关闭弹窗不会结束分享。配对 30 分钟后，或程序退出、重启时，分享会自动关闭。
+本地连接使用未加密的 HTTP。请勿在公共 Wi-Fi 上使用、开放公网端口或分享敏感内容。若无法连接，请检查本地网络权限和设备隔离设置。
+有多个网卡或使用 VPN 时，可先展开 Computer address，输入电脑当前的 Wi-Fi IPv4 地址。Mac 在系统设置 → Wi-Fi → 详细信息 → TCP/IP 中查看。
+如果 Mac 提示是否允许访问本地网络，请核对程序和当前网络。也可在系统设置 → 隐私与安全性 → 本地网络中检查权限。
+
 自动更新
 默认开启。点侧栏左下角的版本号可以关闭自动更新，或点 Check now 手动检查。
 程序启动时和每 6 小时检查 GitHub 最新正式版。每个包都包含完整程序，即使跳过了多版，也会直接升级到最新版。
@@ -37,6 +48,8 @@ Launch EvalDesk.exe on Windows or ./EvalDesk on macOS and Linux.
 For the Python download, use Python 3.10 or newer and run the command above for your platform.
 Keep the terminal open while using the app. If your device blocks the executable, use the Python download.
 These portable builds have no verified publisher signature or Apple notarization.
+
+On the same trusted Wi-Fi, open a canvas and choose Phone → Show QR code. Scan it within five minutes for a 30-minute read-only view. Choose Phone → Stop sharing to disconnect earlier. This local connection uses unencrypted HTTP. Avoid public networks and sensitive content.
 
 Automatic updates are on by default. Click the version in the sidebar for settings.
 Updates download quietly. Choose Restart & update when prompted, or Later to finish your work.

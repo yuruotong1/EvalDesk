@@ -1,5 +1,6 @@
 ### EvalDesk Skills
 
+- **New in 2.1.0** — Open a canvas on your computer and choose **Phone → Show QR code**. Scan it on the same trusted Wi-Fi to follow steps and live progress on one phone. Instructions are optional. Read-only access expires after 30 minutes or when you click **Stop sharing**. Local HTTP is unencrypted, so avoid sensitive content and public networks.
 - Design workflows on the canvas. Sync a saved skill to local agents and check for conflicting edits.
 - Use a separate subagent per step. The live monitor releases parallel tasks and waits for their prerequisites.
 - Updates download silently in the background. When a verified version is ready, choose **Restart & update** or **Later**. Your next normal launch also installs the ready update. Keep the entire folder, including `INSTALL.json`, for in-place updates.

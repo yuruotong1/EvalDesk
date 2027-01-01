@@ -1,0 +1,39 @@
+.phone-trigger{position:relative}
+.phone-trigger.sharing{color:var(--green);border-color:#abdbd3;background:#f1fbf8}
+.phone-trigger i{display:block;width:7px;height:7px;border-radius:50%;background:var(--green)}
+.phone-dialog{width:min(465px,calc(100vw - 24px))}
+.phone-dialog form{display:flex;flex-direction:column;max-height:90dvh}
+.phone-dialog .modal-head{padding-block:14px;gap:9px}
+.phone-dialog .modal-head>svg{color:var(--accent)}
+.phone-dialog .modal-body{padding-block:18px;font-size:13.5px;gap:14px}
+.phone-dialog .modal-body p{line-height:1.5}
+.phone-summary{display:grid;gap:4px;padding:13px 15px;background:#f5f5fd;border-radius:10px;overflow-wrap:anywhere}
+.phone-summary strong{font-size:16px}
+.phone-include{cursor:pointer;gap:9px}
+.phone-wifi{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:9px;background:#fff6e7;font-size:13px}
+.phone-wifi svg,.phone-wifi p{color:#8b480b}
+.phone-dialog code{font:500 13px/1.5 ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere}
+.phone-address summary{cursor:pointer;display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--text)}
+.phone-address summary::-webkit-details-marker{display:none}
+.phone-address[open] svg{transform:rotate(90deg)}
+.phone-address label{margin:12px 0 5px}
+.phone-dialog .alert{padding:10px 12px;border-radius:8px}
+.phone-qr,.phone-connected,.phone-fallback{display:flex;align-items:center;text-align:center;flex-direction:column;gap:4px}
+.phone-qr svg{max-width:100%;height:auto;margin:-8px 0 0}
+.phone-qr strong{font-size:15px}
+.phone-connected{padding:12px 0}
+.phone-connected span{display:grid;place-items:center;color:var(--green);background:#e0f7f1;width:48px;height:48px;border-radius:50%;margin-bottom:10px}
+.phone-fallback{padding:12px;background:#f7f8fb;border-radius:9px}
+.phone-fallback span{display:flex;align-items:center;gap:12px;color:var(--text);flex-wrap:wrap;justify-content:center}
+.phone-fallback b{font:650 18px/1.5 ui-monospace,monospace;letter-spacing:1.5px;color:var(--ink)}
+@media(max-width:1000px){
+ .phone-trigger span{display:none}
+ .top-actions>button.phone-trigger{padding:0;width:37px}
+ .top-actions>button.phone-trigger svg{display:block}
+ .phone-trigger i{position:absolute;right:3px;top:3px}
+}
+@media(max-width:730px){.top-actions>button.phone-trigger{width:33px}}
+@media(max-width:460px){
+ .phone-dialog .modal-head,.phone-dialog .modal-body,.phone-dialog .modal-foot{padding:12px 14px}
+ .phone-dialog .modal-foot button{padding-inline:8px;font-size:13px}
+}
