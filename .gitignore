@@ -16,6 +16,7 @@ skill-backups/
 /dist/
 /build/
 /release/
+/updates/
 *.spec
 node_modules/
 flow-skills/

@@ -9,6 +9,7 @@ class Web(Local):
     def setUp(self):
         super().setUp()
         self.http=ThreadingHTTPServer(('127.0.0.1',0),desk.Handler)
+        self.http.updates=desk.updater.Updates(channel='offline')
         self.port=self.http.server_port
         self.base='http://127.0.0.1:'+str(self.port)
         for setting,value in (('ADDR',self.base[7:]),('PORT',self.port),('ORIGIN',self.base)):
@@ -64,6 +65,23 @@ class Web(Local):
         self.call('/api/preview',{'body':'x'*120001},code=400)
         self.call('/api/skill?id=system:example',code=400)
 
+    def test_local_update_controls(self):
+        status=self.call('/api/updates')
+        self.assertEqual(status['version'],desk.updater.VERSION)
+        self.assertEqual(status['channel'],'offline')
+        self.call('/api/updates',{'action':'check'},code=400)
+        self.http.updates=desk.updater.Updates(channel='release')
+        switch={'action':'automatic','enabled':False}
+        self.call('/api/updates',switch,{},400)
+        self.call('/api/updates',switch,{'Origin':self.base},400)
+        self.call('/api/updates',switch,{'Origin':'https://example.org','X-EvalDesk':'1'},403)
+        self.assertTrue(self.call('/api/updates')['automatic'])
+        self.assertFalse(self.call('/api/updates',switch)['automatic'])
+        self.assertFalse(desk.updater.Updates(channel='release').automatic)
+        self.call('/api/updates',{'action':'check','url':'https://example.org/other'},code=400)
+        self.assertEqual(self.call('/api/updates',{'action':'check'})['phase'],'idle')
+        self.assertTrue(self.http.updates.manual)
+
     def test_preview_save_reopen_export_and_archive(self):
         preview=self.call('/api/preview',{'body':SAMPLE})
         self.assertEqual(preview['body'],SAMPLE)
@@ -87,6 +105,31 @@ class Web(Local):
         self.call('/api/canvas',dict(body=SAMPLE,positions=POS,id=key),code=400)
         self.assertEqual(self.call('/api/skill?id='+key)['body'],SAMPLE)
 
+    def test_sync_is_local_opt_in_and_reads_the_saved_version(self):
+        saved = self.call('/api/canvas', {'body':SAMPLE})
+        request = dict(saved, action='apply', targets=['codex'], previous=[])
+        self.call('/api/sync', code=404)
+        self.call('/api/sync', request, {}, 400)
+        self.call('/api/sync', request, {'Origin':self.base}, 400)
+        self.call('/api/sync', request, {'Origin':'https://example.com','X-EvalDesk':'1'}, 403)
+        self.call('/api/sync', dict(request, id='system:example'), code=400)
+        self.call('/api/sync', dict(request, digest='f'*64), code=400)
+        self.call('/api/sync', dict(request, action='status'))
+        path = self.root/'.codex/skills/local-test/SKILL.md'
+        self.assertFalse(path.exists())
+        rows = self.call('/api/sync', dict(request, body='untrusted', path='wrong'))
+        linked = [row for row in rows if row['enabled']]
+        self.assertEqual([r['id'] for r in linked], ['codex'])
+        self.assertEqual(path.read_bytes(), SAMPLE.encode())
+        self.assertEqual(self.call('/api/skill?id='+saved['id'])['sync'], linked)
+        saved = self.call('/api/canvas', dict(saved, body=SAMPLE+'New version.'))
+        self.assertEqual(saved['sync'][0]['state'], 'synced')
+        self.assertEqual(path.read_bytes(), (SAMPLE+'New version.').encode())
+        self.call('/api/sync', dict(request, previous=['codex']), code=400)
+        self.call('/api/archive', saved)
+        self.assertTrue(path.exists())
+        self.assertNotIn('syncSource', self.call('/api/library')['skills'][0])
+
     def test_loopback_reporting_protocol(self):
         scope='2'*64
         ticket=self.call('/api/monitor',{'cmd':'start','scope':scope,'labels':['First','Second']})
@@ -104,3 +147,34 @@ class Web(Local):
         self.assertTrue(final['finished'])
         self.call('/api/progress',item,headers,400)
         self.assertNotIn('token',self.call('/api/monitor',dict(cmd='open',scope=scope,id=ticket['id'])))
+
+    def test_live_dispatch_only_releases_the_ready_instructions_to_the_run_owner(self):
+        from test_dispatch import plan
+        nodes=plan([], [1], [1], [2,3])
+        data=dict(cmd='start', scope='6'*64, plan=nodes)
+        self.call('/api/monitor',data,{},400)
+        ticket=self.call('/api/monitor',data)
+        other=self.call('/api/monitor',data)
+        run=dict(run=ticket['id'])
+        token={'X-Flow-Token':ticket['token']}
+        self.call('/api/progress',dict(run,take=3),{},400)
+        self.call('/api/progress',dict(run,take=3),{'X-Flow-Token':other['token']},400)
+        self.call('/api/progress',dict(run,take=3),dict(token,Origin='https://example.com'),403)
+        first=self.call('/api/progress',dict(run,take=3),token)
+        self.assertEqual(first['tasks'],nodes[:1])
+        self.assertNotIn('private task 2',json.dumps(first))
+        self.assertNotIn('token',first)
+        self.call('/api/progress',dict(run,step=4,status='running'),token,400)
+        self.call('/api/progress',dict(run,step=1,status='running'),token)
+        branch=self.call('/api/progress',dict(run,step=1,status='done',take=2),token)
+        self.assertEqual(branch['tasks'],nodes[1:3])
+        self.call('/api/progress',dict(run,step=2,status='failed'),token)
+        self.call('/api/progress',dict(run,step=3,status='running'),token)
+        closed=self.call('/api/progress',dict(run,step=3,status='done',take=2),token)
+        self.assertTrue(closed['finished'])
+        self.assertEqual(closed['skipped'],[4])
+        self.assertEqual(closed['tasks'],[])
+        report=self.call('/api/monitor?id='+ticket['id'])
+        self.assertNotIn('private task',json.dumps(report))
+        self.assertNotIn('token',report)
+        self.call('/api/progress',run,token,400)

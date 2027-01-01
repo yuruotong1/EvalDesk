@@ -3,13 +3,12 @@ import json
 import math
 import os
 import re
-import tempfile
 import threading
 import uuid
-from pathlib import Path
 import catalog
 import core
-from core import check
+import skill_sync
+from core import atomic, check
 
 LOCK = threading.RLock()
 PREFIX = "canvas:"
@@ -38,20 +37,24 @@ def read_layout(key):
         return {}
 
 
-def atomic(path, data):
-    with tempfile.NamedTemporaryFile('wb', dir=path.parent, prefix='.temp-', delete=False) as f:
-        tmp = Path(f.name)
-        try:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(tmp,path)
-    finally:
-        tmp.unlink(missing_ok=True)
+def sync(data):
+    key = data.get('id')
+    action = data.get('action')
+    check(action in ('status', 'apply'), 'Select a sync action.')
+    with LOCK, core.connect(action == 'apply') as db:
+        body = catalog.read_file(folder_for(key)/catalog.MAIN, 120000)
+        check(catalog.digest(body) == data.get('digest'), 'Reopen the skill to sync its latest version.')
+        links = skill_sync.bindings(db, key)
+        return skill_sync.run(db, key, body, links, settings=data, publish=action == 'apply')
+
+
+def sync_status(key):
+    with LOCK, core.connect() as db:
+        links = skill_sync.bindings(db, key)
+        if not links:
+            return []
+        body = catalog.read_file(folder_for(key)/catalog.MAIN, 120000)
+        return skill_sync.run(db, key, body, links)
 
 
 def save(data):
@@ -65,7 +68,7 @@ def save(data):
               and math.isfinite(v) and abs(v)<=500000 for v in p) for p in positions),
           'Invalid canvas positions.')
     key = data.get('id')
-    with LOCK:
+    with LOCK, core.connect(True) as db:
         creating = not key
         if creating:
             key = PREFIX + uuid.uuid4().hex[:24]
@@ -77,16 +80,19 @@ def save(data):
                   'This skill changed in another window. Save a copy or reopen it first.')
         else:
             path.mkdir(parents=True, mode=0o700,exist_ok=False)
+        links = skill_sync.bindings(db, key)
+        skill_sync.check_name(body, links)
         digest=catalog.digest(body)
         revision=core.uid()
         layout=core.js(dict(digest=digest, revision=revision, positions=positions)).encode('utf-8')
         atomic(path/catalog.MAIN,body)
         atomic(path/'.layout.json',layout)
-    return dict(id=key,digest=digest,revision=revision)
+        sync_results = skill_sync.run(db, key, body, links, publish=True)
+    return dict(id=key,digest=digest,revision=revision,sync=sync_results)
 
 
 def archive(data):
-    with LOCK:
+    with LOCK, core.connect(True) as db:
         folder = folder_for(data.get('id'))
         check(data.get('digest')==catalog.digest(catalog.read_file(folder/catalog.MAIN,120000)),
               'The skill has changed. Reopen it first.')
@@ -94,4 +100,5 @@ def archive(data):
         check(target.resolve()==target,'Invalid archive folder.')
         target.mkdir(mode=0o700,exist_ok=True)
         os.rename(folder,target/(folder.name+'-'+core.uid()))
+        db.execute('DELETE FROM skill_sync WHERE skill=?', (data['id'],))
     return {'ok':True}

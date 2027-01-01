@@ -1,5 +1,9 @@
-import { index, markdown } from './model.js'
+import { index, language, markdown } from './model.js'
+import {liveRequest} from './delegation.js'
 export const states={
+  ready:{text:'Ready',detail:'All prerequisite results have been reported. Waiting for a free worker slot.',dispatch:true},
+  waiting:{text:'Waiting',detail:'One or more prerequisite results are still outstanding.',dispatch:true},
+  assigned:{text:'Assigned',detail:'The main agent has claimed this step. No worker start has been reported yet.',dispatch:true},
   done:{text:'Done',detail:'The run reported completion.'},
   skipped:{text:'Skipped',detail:'The run explicitly reported that this step was skipped.'},
   failed:{text:'Failed',detail:'The run reported a failed attempt.'},
@@ -83,16 +87,33 @@ export function infer(doc,answer){
  }
  return found
 }
-export const latest=(events,active=true)=>Object.fromEntries(events.map(e=>[e.step,
- !active&&e.status==='running'?{...e,status:'unknown',note:'The run closed after a start report, without a final status.',method:'live'}:{...e,method:'live'}]))
+export function latest(events,active=true,ready,steps=0){
+ const result={}
+ if(active&&ready){
+   for(let n=1;n<=steps;n++)result[n]={step:n,status:ready.includes(n)?'ready':'waiting',method:'live'}
+ }
+ for(const e of events){
+   const row={...e,method:'live'}
+   if(e.blockedBy)row.note='Blocked by step '+e.blockedBy+'. EvalDesk did not dispatch this step.'
+   if(!active&&['running','assigned'].includes(e.status)){
+     row.status='unknown'
+     row.note='The run closed without a final status for this step.'
+   }
+   result[e.step]=row
+ }
+ return result
+}
 export function counts(doc,results){
- const total=Object.fromEntries(Object.keys(states).map(k=>[k,0]))
- for(let i=1;i<=doc.steps.length;i++)total[results[i]?.status||'unknown']++
+ const total=Object.fromEntries(Object.keys(states).filter(k=>!states[k].dispatch).map(k=>[k,0]))
+ for(let i=1;i<=doc.steps.length;i++){
+   const key=results[i]?.status||'unknown'
+   total[key]=(total[key]||0)+1
+ }
  return total
 }
 export function instructions(doc,live=null,origin=''){
- const {steps}=index(doc)
- const zh=/[\u3400-\u9fff]/.test(steps.map(s=>s.title+s.text).join(''))
+ const zh=language(doc)
+ if(live&&doc.subagents)return liveRequest(zh,live,origin)
  const task=markdown(doc)
  const notes=zh?[
    '## 本次执行回执',
@@ -108,7 +129,8 @@ export function instructions(doc,live=null,origin=''){
     'Only on the same device, if local tools are available, report each step as it starts and ends. Replace step and status with actual values. Send only the step number and status to the loopback address. If unavailable, return text receipts only.')
    notes.push(`curl --noproxy '*' -fsS -H 'Content-Type: application/json' -H 'X-Flow-Token: ${live.token}' --data '{"run":"${live.id}","step":1,"status":"running"}' '${origin}/api/progress'`)
  }
- return task+'\n'+notes.join('\n\n')
+ const request=doc.subagents?(zh?'请使用真实子 Agent 按以下流程执行，每个节点单独派发。':'Use real subagents for this workflow. Delegate each step separately.')+'\n\n':''
+ return request+task+'\n'+notes.join('\n\n')
 }
 
 export const sampleResult=[

@@ -106,6 +106,26 @@ kbd{display:inline-grid;place-items:center;color:#9098ae;padding:1px 5px;border-
 .library-footer .example{padding:8px 9px;justify-content:flex-start;color:var(--muted);font-size:13px}
 .library-footer .example.on{background:var(--tint);color:var(--accent)}
 .library-footer .example span:last-child{transform:scale(.8)}
+#updates{padding:5px 8px;min-width:0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#updates svg{width:14px;height:14px}
+#updates[data-state=ready],#updates[data-state=restarting]{color:var(--deep);background:var(--tint)}
+#updates[data-state=error] #update-badge,#update-error{color:var(--red)}
+#app-version,#update-badge{overflow:hidden;text-overflow:ellipsis}
+#updates-dialog form{max-height:90dvh;display:flex;flex-direction:column}
+.update-heading{gap:12px;margin-bottom:15px}
+.update-heading h3{margin:0 0 1px;font-size:17px}
+#update-controls{align-items:flex-start;padding:14px;gap:10px;border-radius:10px;background:var(--hover);cursor:pointer;font-size:14px}
+#update-controls input{margin-top:2px}
+#update-controls small{display:block;font-weight:420;margin-top:4px}
+#update-status,#update-error{font-size:13.5px}
+#update-error{overflow-wrap:anywhere}
+#update-notice{position:fixed;bottom:22px;right:22px;z-index:68;width:min(358px,calc(100vw - 32px));box-shadow:0 8px 36px #29346424;
+ border:1px solid var(--line2);border-radius:16px;background:var(--paper);padding:17px;display:grid;gap:12px}
+#update-notice h3{font-size:15px}
+#update-notice p{font-size:13.5px;line-height:1.5}
+#update-notice button{font-size:13px}
+body:has(dialog[open],.shade) #update-notice{display:none}
+@media(max-width:600px){#update-notice{right:16px;bottom:16px}}
 #cover,.floating-library,.nav-trigger{display:none}
 #workspace.collapsed,#workspace.focus-mode{grid-template-columns:minmax(0,1fr)}
 #workspace.collapsed #library,#workspace.focus-mode #library{display:none}
@@ -147,5 +167,12 @@ dialog::backdrop,.shade{background:rgba(23,29,54,.34);backdrop-filter:blur(2px)}
 @media(max-height:620px){
  .brand{padding-block:12px}.filters{gap:6px;padding-bottom:8px}.library-footer{padding-block:8px;gap:4px}
  .create-button{margin-bottom:0}#drafts{max-height:90px}
+}
+@media(max-height:440px){
+ #library{overflow-y:auto}
+ #tree{min-height:96px}
+ #updates-dialog .modal-head,#updates-dialog .modal-foot{padding-block:8px}
+ #updates-dialog .modal-body{padding-block:12px;gap:10px}
+ #updates-dialog .update-heading{margin-bottom:8px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation-duration:.01ms!important}}

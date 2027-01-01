@@ -60,7 +60,7 @@ export function Inspector({doc,id,update,select,add,remove,close,connect,raw,ope
   </div>
  </aside>
 }
-export function Details({doc,modify,save,close,busy,err,saveMode}){
+export function Details({doc,modify,save,close,busy,err,saveMode,syncing}){
  const [draft,setDraft]=useState(doc)
  const field=k=>({value:draft[k],onChange:e=>setDraft({...draft,[k]:e.target.value})})
  return <div className="shade" onMouseDown={e=>{if(e.currentTarget===e.target)close()}}>
@@ -68,16 +68,16 @@ export function Details({doc,modify,save,close,busy,err,saveMode}){
     <div className="inspect-head"><h2>{saveMode?'Save skill':'Skill details'}</h2><button type="button" className="icon push" onClick={close} aria-label="Close details"><X/></button></div>
     <div className="inspect-body">
      <label>Title<input autoFocus name="title" maxLength={100} required {...field('title')}/></label>
-     <label>Skill ID<input name="name" spellCheck="false" required maxLength={64} {...field('name')}/></label>
+     <label>Skill ID<input name="name" spellCheck="false" required maxLength={64} disabled={syncing} {...field('name')}/></label>
+     {syncing&&<small>Stop syncing to change the folder name used by your agents.</small>}
      <label>Description<textarea rows={3} maxLength={1024} name="description" placeholder="When should the agent use this skill?" {...field('description')}/></label>
-     <small>Only skills created on this canvas are updated. Other files stay unchanged.</small>
      {err&&<div className="alert" role="alert">{err}</div>}
      <div className="row"><button type="button" className="push border" onClick={close}>Cancel</button><button disabled={busy} className="primary">{saveMode?'Save skill':'Apply'}</button></div>
     </div>
   </form>
  </div>
 }
-export function Source({source,editable,setSource,apply,error,raw,range,files,loadFile,copy,back}){
+export function Source({source,editable,delegated,setSource,apply,error,raw,range,files,loadFile,copy,back}){
  const target=React.useRef()
  useLayoutEffect(()=>{
    if(range&&target.current)target.current.scrollIntoView({block:'center'})
@@ -108,6 +108,8 @@ export function Source({source,editable,setSource,apply,error,raw,range,files,lo
      const hit=file==='SKILL.md'&&range&&i+1>=range.start&&i+1<=range.end
      return <div className={'line'+(hit?' highlight':'')} key={i} ref={hit&&i+1===range.start?target:null}><span>{i+1}</span><code>{line||' '}</code></div>
     })}</div>}
-   <div className="source-help">{editable?'One numbered heading per step. List prerequisite numbers after “After” or “前置”. Steps with the same prerequisites can run together.':'Original skill files · Read only'}</div>
+   <div className="source-help">{!editable?'Original skill files · Read only':delegated?
+     'The subagent plan is generated. Edit the numbered steps and their “After” or “前置” lines to change it.':
+     'One numbered heading per step. List prerequisite numbers after “After” or “前置”. Steps with the same prerequisites can run together.'}</div>
  </section>
 }

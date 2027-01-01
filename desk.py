@@ -13,6 +13,7 @@ import canvas_store
 import monitor
 import core
 import skill_chat
+import updater
 from core import check
 from outline_reader import extract
 
@@ -22,6 +23,7 @@ ORIGIN = 'http://' + ADDR
 ASSETS = {
     '/': ('index.html', 'text/html'),
     '/app.js': ('app.js', 'text/javascript'),
+    '/updates.js': ('updates.js', 'text/javascript'),
     '/canvas.js': ('canvas.js', 'text/javascript'),
     '/canvas.css': ('canvas.css', 'text/css'),
     '/style.css': ('style.css', 'text/css'),
@@ -64,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
             check(isinstance(data,dict),'Invalid event.')
             return self.reply(monitor.event(data,self.headers.get('X-Flow-Token')))
         if path not in ('/api/skill-import','/api/library','/api/skill-chat','/api/preview',
-                        '/api/canvas','/api/archive','/api/monitor'):
+                        '/api/canvas','/api/archive','/api/monitor','/api/sync','/api/updates'):
             return self.error('Not found', 404)
         check(self.headers.get('Origin') == ORIGIN and self.headers.get('X-EvalDesk') == '1', 'Invalid request origin')
         size = int(self.headers.get('Content-Length', '0'))
@@ -78,8 +80,12 @@ class Handler(BaseHTTPRequestHandler):
         check(0 < size <= 800000, 'Request too large')
         data = json.loads(self.rfile.read(size))
         check(isinstance(data, dict), 'Invalid request')
+        if path == '/api/updates':
+            return self.reply(self.server.updates.command(data))
         if path == '/api/canvas':
             return self.reply(canvas_store.save(data))
+        if path == '/api/sync':
+            return self.reply(canvas_store.sync(data))
         if path == '/api/archive':
             return self.reply(canvas_store.archive(data))
         if path == '/api/monitor':
@@ -100,12 +106,17 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         query = parse_qs(url.query)
         if self.command == 'POST':
-            return self.post(path, query)
+            if path == '/api/updates':
+                return self.post(path, query)
+            with self.server.updates.writing():
+                return self.post(path, query)
         if path in ASSETS:
             file, mime = ASSETS[path]
             return self.reply((core.BASE / 'static' / file).read_bytes(), mime)
         if path == '/api/health':
             return self.reply({'service': SERVICE})
+        if path == '/api/updates':
+            return self.reply(self.server.updates.status())
         if path == '/api/library':
             return self.reply(catalog.library())
         if path == '/api/monitor':
@@ -119,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
             if entry['path'] == catalog.MAIN:
                 if key.startswith('canvas:'):
                     entry['layout'] = canvas_store.read_layout(key)
+                    entry['sync'] = canvas_store.sync_status(key)
                 else:
                     entry['flow'] = extract(entry['body'])
                 entry['chat'] = skill_chat.binding(key)
@@ -140,24 +152,37 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = dispatch
 
 
-def main():
+def serve(updates, open_browser):
     core.init()
     monitor.init()
     try:
         server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError:
-        if '--open' in sys.argv:
+        if open_browser:
             with urllib.request.urlopen(ORIGIN + '/api/health', timeout=3) as response:
                 if json.load(response).get('service') == SERVICE:
                     webbrowser.open(ORIGIN)
                     return
         raise
-    if '--open' in sys.argv:
+    server.updates = updates
+    if open_browser:
         threading.Timer(.25, webbrowser.open, args=(ORIGIN,)).start()
-    print('EvalDesk Skills - ' + ORIGIN + '   Press Ctrl+C to stop.', flush=True)
+    print(f'EvalDesk Skills v{updater.VERSION} - {ORIGIN}   Press Ctrl+C to stop.', flush=True)
     with server:
-        server.serve_forever()
+        updates.start(server.shutdown)
+        try:
+            server.serve_forever(poll_interval=.15)
+        finally:
+            updates.close()
+    return updater.RESTART if updates.restart else 0
+
+
+def main():
+    return updater.launch(serve, ORIGIN, '--open' in sys.argv)
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        pass

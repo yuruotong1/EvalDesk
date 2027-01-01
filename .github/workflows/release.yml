@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packaging/VERSION', '.github/workflows/release.yml']
+    paths: ['packaging/VERSION']
 
 permissions:
   contents: read
@@ -35,6 +35,9 @@ jobs:
         run: python -B -m unittest discover -s tests
       - name: Build and test the portable executable
         run: python packaging/build.py
+      - name: Build and validate the cross-platform Python download
+        if: runner.os == 'Linux'
+        run: python -B packaging/source.py
       - uses: actions/upload-artifact@v6
         with:
           name: EvalDesk-${{ matrix.os }}
@@ -66,10 +69,10 @@ jobs:
           version=$(cat packaging/VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cd release
-          for target in macOS-arm64.zip macOS-x64.zip Windows-x64.zip Linux-x64.tar.gz; do
+          for target in macOS-arm64.zip macOS-x64.zip Windows-x64.zip Linux-x64.tar.gz Python.zip; do
             test -s "EvalDesk-v$version-$target"
           done
-          test "$(ls -1 | wc -l)" -eq 4
+          test "$(ls -1 | wc -l)" -eq 5
           sha256sum EvalDesk-* > SHA256SUMS.txt
           cd ..
           gh release create "v$version" release/* --target "$GITHUB_SHA" --title "EvalDesk v$version" --notes-file packaging/RELEASE.md --latest

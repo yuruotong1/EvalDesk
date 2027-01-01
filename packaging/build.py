@@ -1,6 +1,7 @@
 """Build a portable executable, then smoke-test it and assemble one release archive."""
 import sysconfig
 import json
+from importlib.metadata import distribution
 import os
 from pathlib import Path
 import platform
@@ -21,7 +22,7 @@ ARCH = {'amd64':'x64','x86_64':'x64','arm64':'arm64','aarch64':'arm64'}[platform
 NAME = f'EvalDesk-v{VERSION}-{SYSTEM}-{ARCH}'
 BINARY = 'EvalDesk.exe' if os.name == 'nt' else 'EvalDesk'
 
-ASSETS=('index.html','app.js','style.css','canvas.css','canvas.js','mark.svg')
+ASSETS=('index.html','app.js','updates.js','style.css','canvas.css','canvas.js','mark.svg')
 
 def smoke(binary):
     with socket.socket() as sock:
@@ -29,7 +30,9 @@ def smoke(binary):
         port=sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as home:
         env=dict(os.environ,EVALDESK_HOME=home,EVALDESK_PORT=str(port),HOME=home,USERPROFILE=home)
-        app=subprocess.Popen([binary,'--no-browser'],env=env,cwd=home)
+        # Check TLS and the bundled CA files without contacting GitHub from CI.
+        subprocess.run([binary,'--verify-update-tls'],env=env,cwd=home,timeout=45,check=True)
+        app=subprocess.Popen([binary,'--no-browser','--no-update'],env=env,cwd=home)
         root=f'http://127.0.0.1:{port}'
         client=http.build_opener(http.ProxyHandler({}))
         def load(path,data=None,token=None):
@@ -47,6 +50,8 @@ def smoke(binary):
                 except OSError:pass
                 time.sleep(.15)
             else:raise RuntimeError('App timed out')
+            updates=call('updates')
+            assert updates['version']==VERSION and updates['channel']=='offline'
             for name in ASSETS:
                 assert load('/'+(name if name!='index.html' else ''))==(ROOT/'static'/name).read_bytes()
             assert b'canvas.js' in load('/?view=samples')
@@ -58,11 +63,30 @@ def smoke(binary):
             item=call('canvas',{'body':sample,'positions':[[0,0]]})
             assert call('skill?id='+item['id'])['body']==sample
             assert any(x['name']==item['id'] for x in call('library')['skills'])
+            call('sync',dict(item,action='apply',targets=['codex'],previous=[]))
+            copy=Path(home)/'.codex/skills/test/SKILL.md'
+            assert copy.read_bytes()==sample.encode()
+            call('canvas',dict(item,body=sample+'Updated.'))
+            assert copy.read_bytes()==(sample+'Updated.').encode()
             r=call('monitor',{'cmd':'start','scope':'e'*64,'labels':['Read','Write']})
             assert not call('progress',{'run':r['id'],'step':1,'status':'done'},r['token'])['finished']
             assert call('progress',{'run':r['id'],'step':2,'status':'skipped'},r['token'])['finished']
             assert not call('monitor?id='+r['id'])['active']
-            print('Binary verified. Assets, skills, saving, reports, access controls and retired routes passed.')
+            plan=[dict(step=i,title='Task',after=parents,instruction='Test',expected='',background=False)
+                  for i,parents in enumerate([[],[1],[1],[2,3]],1)]
+            r=call('monitor',dict(cmd='start',scope='a'*64,plan=plan))
+            def dispatch(**data):
+                return call('progress',dict(run=r['id'],**data),r['token'])
+            assert dispatch(take=2)['assigned']==[1]
+            dispatch(step=1,status='running')
+            assert dispatch(step=1,status='done',take=2)['assigned']==[2,3]
+            dispatch(step=2,status='running')
+            dispatch(step=3,status='running')
+            assert not dispatch(step=2,status='done',take=1)['tasks']
+            assert dispatch(step=3,status='done',take=2)['assigned']==[4]
+            dispatch(step=4,status='running')
+            assert dispatch(step=4,status='done')['finished']
+            print('Binary verified. Version, assets, skills, saving, sync, dispatch, reports, access controls and retired routes passed.')
         finally:
             if os.name == 'nt':
                 subprocess.run(['taskkill','/PID',str(app.pid),'/T','/F'],check=False)
@@ -73,6 +97,7 @@ def smoke(binary):
 def build():
     os.chdir(ROOT)
     subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onefile','--noupx',
+                    '--add-data','packaging/VERSION:packaging','--collect-data','certifi',
                     '--name','EvalDesk','--paths',str(ROOT),*[arg for name in ASSETS for arg in ('--add-data','static/'+name+':static')],
                     'packaging/launcher.py'],check=True)
     with tempfile.TemporaryDirectory() as folder:
@@ -85,14 +110,27 @@ def build():
             if (path/'LICENSE.txt').exists():
                 shutil.copy2(path/'LICENSE.txt',src/'PYTHON-LICENSE.txt')
                 break
-        smoke(src/BINARY)
+        certifi=distribution('certifi')
+        license_file=next(path for path in certifi.files if path.name=='LICENSE')
+        shutil.copy2(certifi.locate_file(license_file),src/'CERTIFI-LICENSE.txt')
+        sys.path.insert(0, str(ROOT))
+        import installer, releases
+        target=f'{SYSTEM}-{ARCH}'+('.tar.gz' if SYSTEM=='Linux' else '.zip')
+        hashes={path.name:installer.digest(path) for path in src.iterdir()}
+        (src/installer.MANIFEST).write_bytes(installer.manifest(VERSION,target,hashes))
         out=ROOT/'release'
         out.mkdir(exist_ok=True)
         if SYSTEM=='Linux':
-            with tarfile.open(out/(NAME+'.tar.gz'),'w:gz') as archive:
+            package=out/(NAME+'.tar.gz')
+            with tarfile.open(package,'w:gz') as archive:
                 archive.add(src,arcname='EvalDesk')
         else:
-            shutil.make_archive(str(out/NAME),'zip',root_dir=folder,base_dir='EvalDesk')
+            package=Path(shutil.make_archive(str(out/NAME),'zip',root_dir=folder,base_dir='EvalDesk'))
+        # Test the same extraction and launch paths used by installed clients.
+        assert package.name==releases.filename(VERSION,target)
+        verify=Path(folder)/'verify'
+        verify.mkdir()
+        smoke(releases.unpack(package.read_bytes(),VERSION,target,verify))
         print(NAME)
 
 if __name__=='__main__':build()

@@ -9,14 +9,20 @@ MAX=16*1024*1024
 MAIN='SKILL.md'
 TEXT={'.md','.py','.js','.ts','.mjs','.json','.yaml','.yml','.css','.txt','.toml','.sh','.ps1','.xml','.csv','.html','.rst'}
 def digest(data):return hashlib.sha256(data).hexdigest()
+# Only personal roots are eligible for distribution. Keep them in step with discovery.
+AGENTS={
+    'codex': ('', 'Codex Personal', '.codex'),
+    'claude': ('claude:', 'Claude', '.claude'),
+    'workbuddy': ('wb:', 'WorkBuddy', '.workbuddy'),
+    'codebuddy': ('cb:', 'CodeBuddy', '.codebuddy'),
+    'shared': ('agent:', 'Shared', '.agents'),
+}
+def agent_root(target):
+    return HOME/AGENTS[target][2]/'skills'
 def roots():
     return [('canvas:', 'Canvas',core.HOME.resolve()/'flow-skills'),
-        ('', 'Codex Personal',HOME/'.codex/skills'),
+        *((prefix,source,agent_root(key)) for key,(prefix,source,_) in AGENTS.items()),
         ('chatgpt:', 'ChatGPT snapshot',core.HOME.resolve()/'chatgpt-snapshots'),
-        ('claude:', 'Claude',HOME/'.claude/skills'),
-        ('wb:', 'WorkBuddy',HOME/'.workbuddy/skills'),
-        ('cb:', 'CodeBuddy',HOME/'.codebuddy/skills'),
-        ('agent:', 'Shared',HOME/'.agents/skills'),
         ('system:', 'Codex System',HOME/'.codex/skills/.system')]
 def catalog_dir():return core.HOME.resolve()/'library'
 def project_folders():
@@ -319,5 +325,10 @@ def library(req=None):
             rev+=1
             db.execute('INSERT OR REPLACE INTO skill_library VALUES(1,?,?)',(rev,core.js(state)))
             folders,assigned=layout()
-        for item in items:item['folder']=assigned[item['name']]
+        sources={AGENTS[r['target']][0]+r['name']:r['skill']
+                 for r in db.execute('SELECT skill,target,name FROM skill_sync') if r['target'] in AGENTS}
+        for item in items:
+            item['folder']=assigned[item['name']]
+            origin=sources.get(item['name'])
+            if origin in assigned:item['syncSource']=origin
         return dict(revision=rev,folders=folders,skills=items,changed=target)

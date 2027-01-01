@@ -1,9 +1,11 @@
 import { parseDocument } from 'yaml'
 import dagre from '@dagrejs/dagre'
+import {AGENT_MARKER,agentBlock,readAgentBlock,taskPlan} from './delegation.js'
 
 export const NODE_W = 278, NODE_H = 130, LIMIT = 120
 export const MAGIC = '<!-- skill-flow:v1 -->'
 export const DEMO = {
+  subagents:true,
   name:'release-notes', title:'编写产品更新说明',
   description:'把版本变更整理成一份简短、准确的产品更新说明。',
   steps:[
@@ -27,7 +29,7 @@ export function fresh(title,kind='blank'){
    const a=makeStep(zh?'并行任务一':'First task','',[first.id]),b=makeStep(zh?'并行任务二':'Second task','',[first.id])
    steps.push(a,b,makeStep(zh?'汇总结果':'Combine results','',[a.id,b.id]))
  }
- return layout({name:slug(title),title,description:'',steps})
+ return layout({name:slug(title),title,description:'',steps,subagents:true})
 }
 export function slug(text){
  const normal=text.toLowerCase().trim().replace(/[^a-z0-9-]+/g,'-').replace(/-+/g,'-').slice(0,64).replace(/^-+|-+$/g,'')
@@ -149,7 +151,7 @@ export function layout(doc){
  })
  return {...doc,steps}
 }
-function language(doc){
+export function language(doc){
  return /[\u3400-\u9fff]/.test([doc.title,doc.description,...doc.steps.map(n=>n.title+' '+n.text+' '+(n.cue||''))].join(' '))
 }
 export function markdown(doc){
@@ -158,11 +160,14 @@ export function markdown(doc){
  const meta=[
    '---','name: '+(/^(?:true$|false$|null$|\d)/i.test(doc.name)?JSON.stringify(doc.name):doc.name),
    'description: '+JSON.stringify(doc.description.trim()||doc.title.trim()),
-   '---','',MAGIC,'','# '+(doc.title.trim()||doc.name),'',
-   zh?'前置步骤全部完成后再开始。没有相互依赖的步骤可以并行。':
-      'Wait for all prerequisites. Independent steps can run in parallel.'
+   '---','',MAGIC,'','# '+(doc.title.trim()||doc.name),''
  ]
- if(steps.some(s=>s.bg))meta.push(zh?'后台任务启动后可继续独立步骤，需要其结果时仍要等待。':'Background tasks can overlap independent work. Wait for their results where required.')
+ if(doc.subagents)meta.push(...agentBlock(taskPlan({steps,numbers}),zh))
+ else{
+   meta.push(zh?'前置步骤全部完成后再开始。没有相互依赖的步骤可以并行。':
+      'Wait for all prerequisites. Independent steps can run in parallel.')
+   if(steps.some(s=>s.bg))meta.push(zh?'后台任务启动后可继续独立步骤，需要其结果时仍要等待。':'Background tasks can overlap independent work. Wait for their results where required.')
+ }
  for(const s of steps){
    const inputs=s.after.map(p=>numbers[p]).sort((a,b)=>a-b)
    const deps=inputs.length?inputs.join(zh?'、':', '):zh?'无':'none'
@@ -194,11 +199,17 @@ export function parse(text,positions=[]){
  const meta=parsed.toJS({maxAliasCount:0})
  requireThat(typeof meta?.name==='string'&&(!('description' in meta)||typeof meta.description==='string'),'Use plain text for the name and description.')
  requireThat(Object.keys(meta).every(k=>['name','description'].includes(k)),'Keep only name and description in the metadata. Put instructions in a step.')
- let title='',current=null,fence=''
+ let title='',current=null,fence='',subagents=false
  const rows=[]
  for(let i=end+1;i<lines.length;i++){
    const line=lines[i]
    if(!current){
+     if(line===AGENT_MARKER){
+       requireThat(!subagents,'Keep only one subagent plan.')
+       i=readAgentBlock(lines,i)
+       subagents=true
+       continue
+     }
      if(/^#\s+/.test(line)){requireThat(!title,'Use only one skill title.');title=line.slice(2).trim();continue}
      if(!line.trim()||line===MAGIC||/^(前置步骤全部完成后再开始。没有相互依赖的步骤可以并行。|后台任务启动后可继续独立步骤，需要其结果时仍要等待。|Wait for all prerequisites\. Independent steps can run in parallel\.|Background tasks can overlap independent work\. Wait for their results where required\.)$/.test(line))continue
    }
@@ -233,7 +244,7 @@ export function parse(text,positions=[]){
  }
  requireThat(!fence,'Close the code block before the next step.')
  const steps=rows.map((r,i)=>({id:r.id,title:r.title,cue:r.cue||'',text:r.body.join('\n').trim(),bg:r.bg,after:r.after??(i?[rows[i-1].id]:[])}))
- const doc=checkDoc({name:meta.name,description:meta.description||'',title:title||meta.name,steps})
+ const doc=checkDoc({name:meta.name,description:meta.description||'',title:title||meta.name,steps,subagents})
  if(positions.length===steps.length&&positions.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite))){
    return {...doc,steps:ordered(doc).map((s,i)=>({...s,pos:{x:positions[i][0],y:positions[i][1]}}))}
  }

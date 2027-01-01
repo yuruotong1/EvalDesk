@@ -1,14 +1,45 @@
-EvalDesk 1.11.0
+EvalDesk Skills
 
-Extract the entire archive to a folder you own.
-On Windows, launch EvalDesk.exe. On macOS, open EvalDesk in Finder.
-On Linux, run ./EvalDesk from the extracted folder.
-The program opens your browser at http://127.0.0.1:18767/
-Keep the terminal open while working. Press Ctrl+C to stop the service.
+首次启动
+先保存草稿，回到旧版的终端按 Ctrl+C 停止服务。把新版完整解压到新文件夹。
+请在装有 Codex 或其他 Agent 的电脑上运行。保留原来的数据目录，已保存的技能、同步设置和历史记录会继续使用。
 
-These builds do not include a verified publisher signature or Apple notarization.
-If your device blocks the executable, use the Python source setup in README.md.
-Your model credentials and evaluations stay outside this folder.
+如果下载了 Python.zip，需安装 Python 3.10 或更高版本。在包含 desk.py 的目录打开终端。
+  macOS / Linux    python3 -B desk.py --open
+  Windows          py -3 -B desk.py --open
 
-Upgrading from 1.10.0? Restart EvalDesk and reconnect your MCP client.
-Manage questions in each plan. Chat capture has been removed.
+如果下载了对应平台的独立程序，可直接运行 EvalDesk.exe（Windows）或 ./EvalDesk（macOS / Linux）。
+使用时保留终端，浏览器会打开 http://127.0.0.1:18767/ 。按 Ctrl+C 退出。
+
+自动更新
+默认开启。点侧栏左下角的版本号可以关闭自动更新，或点 Check now 手动检查。
+程序启动时和每 6 小时检查 GitHub 最新正式版。每个包都包含完整程序，即使跳过了多版，也会直接升级到最新版。
+程序会在后台下载，遇到网络中断会静默重试，服务器支持时会断点续传。下载和校验全部完成之前不会提示更新。
+看到更新提醒后，即使断网也可以点 Restart & update 一键重启并安装。请先保存各标签页的草稿、保留需要的结果并结束运行中的任务。
+点 Later 可以稍后再操作，更新入口会保留在侧栏。下一次正常启动程序时也会安装已就绪的更新。不会定时强制重启。
+
+请保留整个程序目录，包括 INSTALL.json。新版启动成功后，程序会按清单覆盖原目录里的程序文件。
+以后仍用原来的启动命令或快捷方式，无须手动下载或删除旧版本。若新版无法启动，程序会回退到上一个可用版本。
+如果目录只读、被占用或程序文件有手动修改，会保留原文件，从本地缓存运行新版。
+用 --no-update 可跳过本地缓存和联网检查，直接运行安装目录里的版本。例如 python3 -B desk.py --open --no-update 。
+程序更新不会向 GitHub 上传技能、凭据或本地文件。
+
+使用技能
+在画布编辑技能，点 Sync 选择本机 Agent 目录，再点 Enable sync。以后每次保存都会同步 SKILL.md。
+Codex 可按实际读取位置选 Codex Personal 或 Shared。遇到 Conflict，会跳过该目标，核对后可备份再覆盖。
+新建技能默认每个节点使用一个子 Agent。打开 View example → Subagents 查看串联、并行和汇总的派发条件。
+运行时使用支持子 Agent 的客户端。需要由 EvalDesk 控制步骤顺序时，点 Monitor → Start & copy dispatch，把调度请求和任务一起交给本机主 Agent。保持本程序运行，妥善保管运行令牌。
+更多说明见 README.md。
+
+Getting started
+Save work, stop any previous service with Ctrl+C, and extract the entire archive.
+Launch EvalDesk.exe on Windows or ./EvalDesk on macOS and Linux.
+For the Python download, use Python 3.10 or newer and run the command above for your platform.
+Keep the terminal open while using the app. If your device blocks the executable, use the Python download.
+These portable builds have no verified publisher signature or Apple notarization.
+
+Automatic updates are on by default. Click the version in the sidebar for settings.
+Updates download quietly. Choose Restart & update when prompted, or Later to finish your work.
+A normal restart also installs a ready update. Use the same shortcut or command.
+Pass --no-update to start from the installed files and skip cached updates and network checks.
+See README.md for upgrade, recovery and local data details.

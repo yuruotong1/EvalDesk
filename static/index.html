@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/canvas.css">
   <script defer src="/canvas.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/updates.js"></script>
 </head>
 <body>
   <div id="workspace">
@@ -36,6 +37,9 @@
       <div class="library-footer">
         <button data-action="example" class="example"><span data-icon="flow"></span>View example<span data-icon="arrow" class="push"></span></button>
         <button class="border" data-action="import"><span data-icon="upload"></span>Import skill</button>
+        <button id="updates" aria-haspopup="dialog" title="App updates" aria-label="App updates">
+          <span data-icon="refresh"></span><span id="app-version">EvalDesk</span><span class="push" id="update-badge">Updates</span>
+        </button>
       </div>
       <input id="upload" type="file" accept=".md,.zip" hidden>
     </aside>
@@ -45,6 +49,41 @@
     </main>
   </div>
   <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <dialog id="updates-dialog" aria-labelledby="updates-title">
+    <form method="dialog">
+      <div class="row modal-head">
+        <h2 id="updates-title">App updates</h2>
+        <button class="icon push" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <section aria-live="polite">
+          <div class="row update-heading">
+            <img src="/mark.svg" alt="" width="38" height="38">
+            <div><h3 id="update-version">EvalDesk</h3><small id="update-checked">Checking local version…</small></div>
+          </div>
+          <p id="update-status"></p>
+        </section>
+        <label id="update-controls" class="row">
+          <input id="update-auto" type="checkbox">
+          <span>Automatic updates<small>Only notify me when the latest release is ready to install. I’ll choose when to restart.</small></span>
+        </label>
+        <p id="update-error" role="alert" hidden></p>
+      </div>
+      <div class="row modal-foot wrap">
+        <button class="border push">Close</button>
+        <button type="button" id="update-check" class="primary" hidden>Check now</button>
+        <button type="button" id="update-restart" class="primary" hidden>Restart &amp; update</button>
+      </div>
+    </form>
+  </dialog>
+  <section id="update-notice" role="status" aria-live="polite" hidden>
+    <div class="row"><img src="/mark.svg" width="27" height="27" alt=""><h3 id="ready-title"></h3></div>
+    <p id="ready-message"></p>
+    <div class="row wrap">
+      <button id="update-later" class="border push">Later</button>
+      <button id="update-apply" class="primary">Restart &amp; update</button>
+    </div>
+  </section>
   <div id="toast" hidden role="status"></div>
 </body>
 </html>

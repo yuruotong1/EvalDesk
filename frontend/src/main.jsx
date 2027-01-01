@@ -2,11 +2,14 @@ import React, {useState,useEffect,useMemo,useRef,useLayoutEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
-import { X,PanelLeft, GitFork, FileCode2, Activity, Check, Download, Save, Ellipsis, PenLine, Pencil, AlertCircle, Copy, Workflow, FileText, Radio, Unplug, Loader2, Trash2, RotateCcw } from 'lucide-react'
+import { X,PanelLeft, RefreshCw, FileCode2, Activity, Check, Download, Save, Ellipsis, PenLine, Pencil, AlertCircle, Copy, Network, Workflow, FileText, Loader2, Trash2, RotateCcw } from 'lucide-react'
 import { DEMO,MAGIC,checkDoc,edit,index,insert,layout,link,makeStep,markdown,ordered,parse,recover,remove,fresh } from './model.js'
 import {Canvas} from './graph.jsx'
 import {Inspector,Details,Source} from './editor.jsx'
 import {Monitor} from './monitor.jsx'
+import {AgentPlan} from './agents.jsx'
+import {AGENT_MARKER} from './delegation.js'
+import {SyncDialog,syncIssue,syncMessage} from './sync.jsx'
 
 const root=createRoot(document.getElementById('skill'))
 const workspace=document.getElementById('workspace')
@@ -39,18 +42,28 @@ function Designer({entry}){
  const [output,setOutput]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState(init.error||'')
  const [range,setRange]=useState(null),[details,setDetails]=useState('')
  const [menu,setMenu]=useState(false)
- const watch=tab==='monitor'
+ const [showSync,setShowSync]=useState(!!entry.openSync)
+ const [links,setLinks]=useState(raw?.sync||[])
+ const issue=syncIssue(links)
+ const watch=tab==='monitor',planning=tab==='agents'
  const {api,copy,toast,download,saved,openLibrary,options,editChat,archive,saveAs}=env()
  const key=editingKey(entry)
  const edited=tab==='source'&&editable&&source!==markdown(doc)
  const locked=!!details
  const activeStep=doc.steps.find(s=>s.id===active)
  const help='Drag between dots to link steps. Click a step to edit.'
- const draftWarning=useRef(false),review=useRef(null)
+ const draftWarning=useRef(false),wroteDraft=useRef(false),review=useRef(null)
  useEffect(()=>{
-    if(!editable||(!dirty&&!edited))return
+    if(!editable)return
     try{
+      // Undoing a source edit can leave the document identical to the saved version.
+      if(!dirty&&!edited){
+        if(wroteDraft.current)sessionStorage.removeItem(key)
+        wroteDraft.current=false
+        return
+      }
       sessionStorage.setItem(key,JSON.stringify({doc,editable:true,digest:raw?.digest||'',source:edited?source:null}))
+      wroteDraft.current=true
       if(entry.slot)env().draftChanged()
     }catch{if(!draftWarning.current){toast('Keep this view open and save your changes. Tab storage is full.');draftWarning.current=true}}
  },[doc,dirty,edited,source,editable,key])
@@ -66,10 +79,12 @@ function Designer({entry}){
        if(menu)setMenu(false)
        else if(details){setDetails('');setError('')}
        else if(active)setActive(null)
+       else if(planning)switchTab('canvas')
        else setExpanded(false)
      }
-     if(!editable||locked||watch||tab==='source')return
+     if(!editable||locked||watch)return
      if(e.key.toLowerCase()==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault();save(doc);return}
+     if(tab==='source')return
      if(e.target.matches('input,textarea,select'))return
      if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.shiftKey?redo():undo()}
    }
@@ -153,7 +168,7 @@ function Designer({entry}){
      checkDoc(next);change(next);setDetails('')
    }catch(e){setError(e.message)}
  }
- async function save(document,asCopy=false){
+ async function save(document,asCopy=false,openSync=false){
    if(busy)return
    setBusy(true)
    const owner=env().context()
@@ -168,9 +183,9 @@ function Designer({entry}){
      })
      sessionStorage.removeItem(key)
      setMenu(false)
-     await saved(result.id,owner)
+     await saved(result.id,owner,openSync)
      setDirty(false)
-     toast('Skill saved locally')
+     if(!openSync)toast(result.sync?.length?'Saved · '+syncMessage(result.sync):'Skill saved locally')
    }catch(e){setError(e.message)}
    finally{setBusy(false)}
  }
@@ -179,6 +194,15 @@ function Designer({entry}){
      const current=edited?applySource():doc
      if(editable){checkDoc(current);parse(markdown(current),ordered(current).map(s=>[s.pos.x,s.pos.y]))}
      download(new Blob([editable?markdown(current):raw.body],{type:'text/markdown;charset=utf-8'}),'SKILL.md')
+     setMenu(false)
+   }catch(e){setError(e.message)}
+ }
+ function copyMarkdown(){
+   try{
+     // Refresh derived dispatch conditions without changing the in-progress source.
+     let text=editable?(edited?source:markdown(doc)):raw.body
+     if(edited&&source.includes(AGENT_MARKER))text=markdown(parse(source))
+     copy(text)
      setMenu(false)
    }catch(e){setError(e.message)}
  }
@@ -200,7 +224,8 @@ function Designer({entry}){
  const rawFiles=Object.keys(raw?.files||{}).sort((a,b)=>a==='SKILL.md'?-1:b==='SKILL.md'?1:a.localeCompare(b))
  const menuItems=<>
    <button onClick={exportMarkdown}><Download size={16}/>Download SKILL.md</button>
-   <button onClick={()=>{copy(editable?(edited?source:markdown(doc)):raw.body);setMenu(false)}}><Copy size={16}/>Copy SKILL.md</button>
+   <button onClick={copyMarkdown}><Copy size={16}/>Copy SKILL.md</button>
+   {entry.syncSource&&!init.error&&<button onClick={duplicate}><Copy size={16}/>Make editable copy</button>}
    {raw&&<button onClick={()=>{setMenu(false);options()}}><Ellipsis size={16}/>Skill details &amp; ZIP</button>}
    {raw&&<button onClick={()=>{setMenu(false);editChat()}}><PenLine size={16}/>Edit in chat</button>}
    {editable&&managed&&<button onClick={()=>save(doc,true)}><FileText size={16}/>Save a copy</button>}
@@ -222,7 +247,13 @@ function Designer({entry}){
     <p title={doc.description}>{doc.description||doc.name}</p>
    </div>
    <div className="row top-actions">
+     {editable&&<button className={'border sync-trigger'+(issue?' warning':links.length?' enabled':'')}
+       onClick={()=>setShowSync(true)} aria-haspopup="dialog" aria-label="Sync to agents"
+       title={issue?'Review sync issues':links.length?'Auto-sync on save · '+links.map(r=>r.label).join(', '):'Sync to local agents'}>
+       {issue?<AlertCircle/>:<RefreshCw/>}Sync{links.length>0&&<span>{issue?'!':links.length}</span>}
+     </button>}
      {editable&&!watch?<button className="primary" onClick={()=>save(doc)} disabled={busy||managed&&!dirty&&!edited}>{busy?<Loader2 className="busy"/>:managed&&!dirty&&!edited?<Check/>:<Save/>}{managed&&!dirty&&!edited?'Saved':'Save skill'}</button>:
+       entry.syncSource?<button className="border" onClick={()=>env().openSkill(entry.syncSource)}><Pencil/>Edit on canvas</button>:
        !editable&&!init.error?<button className="border" title="Create editable copy" onClick={duplicate}><Copy/>Make editable copy</button>:
         <button className="border" title="Download SKILL.md" onClick={exportMarkdown}><Download/>SKILL.md</button>}
      <div className="option-menu">
@@ -231,24 +262,33 @@ function Designer({entry}){
      </div>
    </div>
   </header>)
- return <div className="designer" inert={busy||undefined} aria-busy={busy}>
+ return <div className="designer" inert={busy||undefined} aria-busy={busy}
+   data-unsaved={editable&&(dirty||edited)||undefined}
+   data-result={!watch&&!!review.current?.answer&&!review.current.demo||undefined}>
    {controls}
    <div className="tabs row" role="tablist" aria-label="Skill view">
     <button role="tab" aria-selected={tab==='canvas'} onClick={()=>switchTab('canvas')}><Workflow size={17}/>Canvas</button>
+    {(editable||doc.subagents)&&<button role="tab" aria-selected={planning} onClick={()=>switchTab('agents')}
+      title={doc.subagents?'One subagent per step':'Configure subagent dispatch'}><Network size={17}/>Subagents{doc.subagents&&<i className="plan-enabled"/>}</button>}
     <button role="tab" aria-selected={tab==='source'} onClick={()=>switchTab('source')}><FileCode2 size={17}/>SKILL.md</button>
     {canMonitor&&<button role="tab" aria-selected={watch} onClick={()=>switchTab('monitor')}><Activity size={17}/>Monitor</button>}
     <div className="push flow-count">{tab==='source'?null:allOutline?'Document order · execution unspecified':
       <>{doc.steps.length} step{doc.steps.length===1?'':'s'}<span className="connection-count"> · {doc.steps.reduce((n,s)=>s.after.length+n,0)} connections</span></>}</div>
    </div>
    {error&&!locked&&<div className="alert row" role="alert"><AlertCircle size={17}/>{error}{edited&&<button className="link push" onClick={reset}>Revert text</button>}<button className="icon" onClick={()=>setError('')} title="Dismiss"><X size={16}/></button></div>}
-   {tab==='source'?<Source source={source} editable={editable} setSource={setSource} range={range} files={rawFiles} apply={()=>switchTab('canvas')} copy={copy} back={()=>switchTab('canvas')}
+   {tab==='source'?<Source source={source} editable={editable} delegated={doc.subagents} setSource={setSource} range={range} files={rawFiles} apply={()=>switchTab('canvas')} copy={editable?copyMarkdown:copy} back={()=>switchTab('canvas')}
       loadFile={file=>api('skill?id='+encodeURIComponent(raw.name)+'&file='+encodeURIComponent(file))}/>:
-    <div className={'body-grid'+(watch||activeStep?' has-inspector':'')}>
-     <Canvas {...{doc,watch,active,select,add,move,connect,undo,redo,arrange,frame,output,history,expanded,setExpanded}} editable={editable&&!watch}/>
-     {watch?<Monitor doc={doc} origin={raw?.name||entry.slot||'example'} output={output} setOutput={setOutput} active={active} select={select} api={api} copy={copy} notify={toast} cache={review} editable={editable} sample={example&&markdown(doc)===markdown(DEMO)} onExit={id=>{switchTab('canvas');if(id)select(id)}}/>:
+    <div className={'body-grid'+(watch||planning||activeStep?' has-inspector':'')}>
+     <Canvas {...{doc,watch,active,select,add,move,connect,undo,redo,arrange,frame,output,history,expanded,setExpanded}} editable={editable&&!watch&&!planning}/>
+     {planning?<AgentPlan {...{doc,info,active,select,editable,copy}} toggle={subagents=>change({...doc,subagents})}
+       installed={!dirty&&(links.some(r=>r.state==='synced')||!!entry.syncSource)}
+       monitor={()=>switchTab('monitor')} exit={id=>{switchTab('canvas');if(id)select(id)}}/>:
+      watch?<Monitor doc={doc} origin={raw?.name||entry.slot||'example'} output={output} setOutput={setOutput} active={active} select={select} api={api} copy={copy} notify={toast} cache={review} editable={editable} sample={example&&markdown(doc)===markdown(DEMO)} onExit={id=>{switchTab('canvas');if(id)select(id)}}/>:
        activeStep&&<Inspector doc={doc} id={active} select={select} editable={editable} update={editStep} add={add} remove={del} close={()=>select(null)} connect={connect} focusTitle={target===active} openSource={s=>switchTab('source',s)}/>}
     </div>}
-    {details&&<Details doc={doc} modify={metadata} busy={busy} err={error} close={()=>{setDetails('');setError('')}}/>}
+    {details&&<Details doc={doc} syncing={!!links.length} modify={metadata} busy={busy} err={error} close={()=>{setDetails('');setError('')}}/>}
+    {showSync&&<SyncDialog raw={raw} dirty={dirty||edited} close={()=>setShowSync(false)}
+       onLinks={setLinks} saveFirst={()=>save(doc,false,true)}/>}
  </div>
 }
 let version=0

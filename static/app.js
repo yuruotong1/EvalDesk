@@ -123,6 +123,7 @@ function matching(){
  return state.skills.filter(s=>inAgent(s)&&(!q||[s.title,s.keywords,s.description,folderName(s)].join(' ').toLocaleLowerCase().includes(q)))
 }
 function where(s){
+ if(s.syncSource)return s.source+' · Linked copy'
  if(s.source.includes(' · '))return s.source.split(' · ').pop().split('/').pop()
  return s.source.replace('Codex Personal','Local')
 }
@@ -149,7 +150,7 @@ function tree(scroll=false){
    const kids=groups.get(id)||[],open=state.opened.has(id)||!!state.search.trim()
    const activeFolder=active?.folder===id
    const content=kids.map(s=>{
-     const twin=counts.get(s.title)>1
+     const twin=counts.get(s.title)>1||s.syncSource
      return `<button class="item ${active&&s.name===state.key?'selected':''}" data-action="select" data-key="${esc(s.name)}" aria-current="${active&&s.name===state.key?'true':'false'}" title="${esc(s.title+(twin?' · '+s.source:''))}">
        ${icon(s.name.startsWith('canvas:')?'flow':'file')}<span class="item-name">${esc(s.title)}${twin?`<small>${esc(where(s))}</small>`:''}</span></button>`
    }).join('')
@@ -214,7 +215,7 @@ async function pickAvailable(force=false){
  if(force||item.name!==state.skill?.name)return pick(item.name,false)
  tree(true)
 }
-async function pick(key,close=true){
+async function pick(key,close=true,openSync=false){
  const skill=state.skills.find(s=>s.name===key)
  if(!skill)return
  if(close)closeLibrary()
@@ -239,7 +240,7 @@ async function pick(key,close=true){
    const data=await api('skill?id='+encodeURIComponent(key))
    if(seq!==request)return
    state.skill=data
-   Designer.open({raw:data})
+   Designer.open({raw:data,openSync,syncSource:skill.syncSource})
  }catch(e){
    if(seq!==request)return
    Designer.message('Skill unavailable',errorText(e),{name:'Retry',fn:()=>pick(key)})
@@ -300,7 +301,7 @@ async function preview(body){
  create({title:doc.title,doc})
 }
 const context=()=>({seq,draftKey})
-async function saved(id,owner){
+async function saved(id,owner,openSync=false){
  if(owner.draftKey){
    sessionStorage.removeItem('flow.entry.'+owner.draftKey)
    sessionStorage.removeItem('evaldesk.canvas.draft.'+owner.draftKey)
@@ -310,11 +311,11 @@ async function saved(id,owner){
  fillAgents()
  if(seq!==owner.seq){tree();return}
  state.search=$('#search').value=''
- await pick(id)
+ await pick(id,true,openSync)
 }
 function archive(){
  const s=state.skill
- dialog('Archive skill?',`<p>Remove “${esc(s.title)}” from this library. The local files are kept in archived-flows.</p>`,async()=>{
+ dialog('Archive skill?',`<p>Move “${esc(s.title)}” to archived-flows and stop syncing it. Copies in agent folders will be kept.</p>`,async()=>{
    await api('archive',{id:s.name,digest:s.digest})
    modal.close()
    state.key=''
@@ -515,7 +516,7 @@ $('#search').oninput=e=>{
  searchTimer=setTimeout(()=>{if(!state.search.trim())tree()},140)
 }
 document.addEventListener('keydown',e=>{
- if(modal.open)return
+ if(document.querySelector('dialog[open]'))return
  if(e.key==='Escape'){
    if($('#workspace').classList.contains('drawer'))return closeLibrary()
  }
@@ -533,13 +534,13 @@ document.addEventListener('keydown',e=>{
 })
 let lastScan=Date.now()
 window.addEventListener('focus',()=>{
- if(!modal.open&&!state.preview&&Date.now()-lastScan>12000){
+ if(!document.querySelector('dialog[open]')&&!state.preview&&Date.now()-lastScan>12000){
    lastScan=Date.now()
    refresh()
  }
 })
 window.ED={
- api,toast,copy,download,context,saved,archive,options:skillOptions,
+ api,toast,copy,download,context,saved,archive,options:skillOptions,refresh,openSkill:pick,
  openLibrary:()=>act('open-library'),editChat:()=>act('chat').catch(report),
  saveAs:doc=>create({doc,title:doc.title}),draftChanged:drawDrafts
 }

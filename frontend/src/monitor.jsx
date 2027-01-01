@@ -1,6 +1,7 @@
 import React, {useEffect,useRef,useState} from 'react'
 import { Activity, Pencil, Play, Check, ChevronLeft, Clipboard, History, LoaderCircle, Radio, Square, Trash2, X } from 'lucide-react'
 import {index, scopeOf} from './model.js'
+import {taskPlan} from './delegation.js'
 import {infer, counts, instructions, states, latest, sampleResult, trace} from './observe.js'
 
 const fmt=t=>new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
@@ -14,13 +15,14 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
  const tracing=React.useMemo(()=>trace(doc,run?.events||[]),[run,doc])
  const resume=recent.find(r=>r.active)
  const summary=counts(doc,output)
- const selected=active&&index(doc).info[active]
- const ordered=index(doc).steps
+ const graph=React.useMemo(()=>index(doc),[doc])
+ const selected=active&&graph.info[active]
+ const ordered=graph.steps
  const [isSeen,setSeen]=useState(false)
  const [confirm,setConfirm]=useState(false)
  const command=(cmd,args={})=>api('monitor',{scope,cmd,...args})
  const update=r=>{
-   setRun(r);setOutput(latest(r.events,r.active));setDemo(false)
+   setRun(r);setOutput(latest(r.events,r.active,r.ready,ordered.length));setDemo(false)
    setRecent(rows=>rows.map(x=>x.id===r.id?{...x,active:r.active}:x))
  }
  async function refresh(id=scope){
@@ -84,7 +86,7 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
    try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}
  }
  const start=()=>exec(async()=>{
-    const r=await command('start',{labels:ordered.map(s=>s.title)})
+    const r=await command('start',doc.subagents?{plan:taskPlan(graph)}:{labels:ordered.map(s=>s.title)})
     if(disposed.current)return
     update(r);setView('live')
     await copy(instructions(doc,r,location.origin))
@@ -106,7 +108,7 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
    setDemo(isDemo);setAnswer(value);setSeen(true);setRun(null);setOutput(events);select(null);setView('review')
  }
  const analyzing=view==='review'||view==='live'
- return <aside className="inspector monitor" aria-label="Execution monitor">
+ return <aside className="inspector monitor" aria-label="Execution monitor" data-result={!!answer&&!demo||undefined}>
    <div className="inspect-head">
     {view!=='home'&&<button className="icon" title="Back" aria-label="Back" onClick={()=>{if(view==='history'&&run){setView('live');return}back()}}><ChevronLeft/></button>}
     <h2>{view==='history'?'Recent runs':view==='review'?'Result review':'Monitor'}</h2>
@@ -115,6 +117,14 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
    <div className="inspect-body" ref={body}>
     {error&&<div className="alert" role="alert">{error}</div>}
     {view==='home'&&<>
+      {doc.subagents&&!resume&&<section className="tool-card dispatch-card">
+        <div className="row"><Radio size={18}/><h3>Live subagent dispatch</h3></div>
+        <p>Give the copied request and your task to a local agent with subagent tools. EvalDesk releases ready steps. Your agent launches the workers.</p>
+        <button className="primary full" disabled={busy||!scope||!ready} onClick={start}>
+          {busy||!ready?<LoaderCircle className="busy"/>:<Clipboard/>}Start &amp; copy dispatch
+        </button>
+        <small>The private run token can read assigned steps and report status for up to 12 hours. Keep it with the main agent.</small>
+      </section>}
       {sample&&!answer&&<button className="trial-example" disabled={!ready} onClick={()=>apply(sampleResult,true)}><Play size={16}/>Try sample result</button>}
       {resume&&<button className="border full" disabled={busy} onClick={()=>choose(resume.id)}><Radio/>Resume live view</button>}
       <label>Paste AI result<textarea rows={5} name="result" placeholder="Paste an answer or step receipts…" value={answer}
@@ -122,7 +132,7 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
       <button className="border full" disabled={!answer.trim()||!ready} onClick={()=>apply()}><Activity/>Map to steps</button>
       <p className="hint">Text matches are marked possible. Only explicit reports count as done or skipped.</p>
       <button className="link" onClick={()=>copy(instructions(doc))}><Clipboard/>Copy skill with receipt format</button>
-      {!resume&&<>
+      {!doc.subagents&&!resume&&<>
        <div className="line-title">Or follow a local agent</div>
        <section className="tool-card">
         <div className="row"><Radio size={18}/><h3>Live updates</h3></div>
@@ -146,8 +156,9 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
       <div className="totals">{Object.entries(summary).filter(([k,v])=>v>0&&k!=='done').map(([k,v])=><small key={k}>{v} {states[k].text.toLowerCase()}</small>)}</div>
      </div>
      {run?.active&&<>
-       <p>{run.events.length?'Waiting for the next report.':'Waiting for the agent. Paste the copied instructions and your task into a local chat.'}</p>
-       <button className="border full" onClick={()=>copy(instructions(doc,run,location.origin))}><Clipboard/>Copy live instructions</button>
+       <p>{!run.events.length?'Waiting for the agent. Paste the copied instructions and your task into a local chat.':
+        doc.subagents?'Assignments and progress come from the main agent. Worker launches are self-reported.':'Waiting for the next report.'}</p>
+       <button className="border full" onClick={()=>copy(instructions(doc,run,location.origin))}><Clipboard/>{doc.subagents?'Copy dispatch request':'Copy live instructions'}</button>
      </>}
      {isSeen&&view==='review'&&<p className="hint">{!Object.keys(output).length?'No clear matches. ':''}Possible matches use local text overlap. Missing evidence never counts as a skipped step.</p>}
      {tracing.parallel.length>0&&<p className="overlap">Overlapping reports · {tracing.parallel.slice(0,4).join(', ')}{tracing.parallel.length>4?' …':''}</p>}
@@ -158,11 +169,11 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
         return <div className={'observed '+(shown?'expanded':'')} key={s.id} data-index={i+1} data-status={kind}>
          <button aria-expanded={!!shown} onClick={()=>select(shown?null:s.id)}><span className={'tiny-number'+(tracing.warnings[i+1]?' early':'')}>{i+1}</span><b>{s.title}</b><span className="status-tag">{states[kind].text}</span></button>
          {shown&&<div className="evidence">
-            <p>{result?.method==='cue'?'Expected phrase found · '+s.cue:states[kind].detail}</p>
+            {!result?.blockedBy&&<p>{result?.method==='cue'?'Expected phrase found · '+s.cue:states[kind].detail}</p>}
             {result?.note&&<blockquote>{result.note}</blockquote>}
             {result?.at&&<small>Last update · {fmt(result.at)}</small>}
             {tracing.warnings[i+1]?<p className="order-note">No completion report yet for {tracing.warnings[i+1].length===1?'step':'steps'} {tracing.warnings[i+1].join(', ')} when this report arrived.</p>:
-             s.after.some(id=>output[index(doc).numbers[id]]?.status!=='done')&&kind==='done'&&<p>One or more prerequisites have no completion report.</p>}
+             s.after.some(id=>output[graph.numbers[id]]?.status!=='done')&&kind==='done'&&<p>One or more prerequisites have no completion report.</p>}
             {s.cue&&result?.method!=='cue'&&<p>Expected output · {s.cue}</p>}
             {s.text&&<details><summary>Step instruction</summary><p>{s.text}</p></details>}
             {editable&&!run?.active&&<button className="link edit-evidence" onClick={()=>onExit(s.id)}><Pencil/>Edit this step</button>}
@@ -175,7 +186,8 @@ export function Monitor({doc,origin,output,setOutput,active,select,api,copy,noti
      </details>}
      {run?.active?<button className="border full" disabled={busy} onClick={()=>exec(async()=>{
        update(await command('stop',{id:run.id}));await refresh()
-     })}><Square/>Stop listening</button>:<button className="border full" onClick={back}>{view==='review'?'Edit result':'New run'}</button>}
+     })}><Square/>{doc.subagents?'Stop dispatch':'Stop listening'}</button>:<button className="border full" onClick={back}>{view==='review'?'Edit result':'New run'}</button>}
+     {doc.subagents&&run?.active&&<small>Stopping dispatch revokes the token. Cancel already running workers in your agent.</small>}
      {run&&!run.active&&<button className="link danger" disabled={busy} onClick={()=>{if(!confirm){setConfirm(true);return}
       exec(async()=>{await command('delete',{id:run.id});await refresh();back();notify('Run removed')})
      }}><Trash2/>{confirm?'Confirm deleting this run':'Delete run'}</button>}
